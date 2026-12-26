@@ -1,0 +1,22 @@
+# Live rule-to-Alertmanager verification (dev stack, blackhole receiver: no email sent)
+started_at=2026-12-26T21:51:36Z
+invalid_signature counter before: 164
+  probe 1 -> HTTP 401
+  probe 2 -> HTTP 401
+  probe 3 -> HTTP 401
+  probe 4 -> HTTP 401
+  probe 5 -> HTTP 401
+invalid_signature counter after: 169
+t+5s prometheus_alert_state=pending
+t+10s prometheus_alert_state=pending
+t+15s prometheus_alert_state=pending
+t+20s prometheus_alert_state=pending
+t+25s prometheus_alert_state=pending
+t+30s prometheus_alert_state=firing
+prometheus alert firing: yes
+prometheus firing alerts:
+   BlinkutCheckoutErrorRateHigh pending 1.6129032258064516e-01
+   BlinkutWebhookInvalidSignature firing 9.090909090909091e-02
+alertmanager received alerts (after short propagation delay):
+  count: 1
+   BlinkutWebhookInvalidSignature active | receiver=blackhole (no ALERT_SMTP_PASSWORD set)

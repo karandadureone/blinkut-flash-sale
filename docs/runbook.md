@@ -12,11 +12,45 @@ defaults: `PUBLIC_BASE_URL=http://localhost:8080`, `KAFKA_BROKERS=localhost:5909
 curl -fsS http://localhost:8080/healthz                                   # edge: ok
 for p in 53001 53002 53003 53004 53006; do curl -fsS http://localhost:$p/readyz; echo; done
 curl -fsS http://localhost:53010/healthz                                  # ops-mcp HTTP
+curl -fsS http://localhost:59093/-/ready                                  # Alertmanager
 docker compose -f deploy/docker-compose.yml ps                            # all Up/healthy except topic-init Exited (0)
 ```
 
 Grafana: `http://localhost:8080/grafana/` (dev `admin` / `blinkut-admin`; prod from `deploy/.env`). Prometheus targets:
-`http://localhost:59090/targets`. Loki: `http://localhost:53100`.
+`http://localhost:59090/targets`, rules/alerts at `http://localhost:59090/rules` and `/alerts`. Alertmanager:
+`http://localhost:59093` (loopback). Loki: `http://localhost:53100`.
+
+## Alerts & email
+
+Prometheus evaluates 13 rules from `deploy/observability/alert-rules.yml` and sends firing/resolved alerts to
+Alertmanager, which emails `ALERT_EMAIL_TO` (default `karandaduretwo@gmail.com`) through Gmail SMTP
+(`smtp.gmail.com:587`, STARTTLS). Check loaded rules, active alerts and delivery config:
+
+```bash
+curl -fsS http://localhost:59090/api/v1/rules | jq '.data.groups[] | {name, rules: (.rules | length)}'
+curl -fsS http://localhost:59090/api/v1/alerts | jq '.data.alerts'
+curl -fsS http://localhost:59093/api/v2/status | jq '{config: .config.original, uptime: .uptime}'
+docker logs blinkut-alertmanager-1 | tail -20       # "email alerts enabled -> ..." or "email disabled ... blackhole"
+```
+
+- Real delivery requires `ALERT_SMTP_PASSWORD` in `deploy/.env` set to a Google **App Password** for
+  `ALERT_SMTP_USERNAME` (`karandaduretwo@gmail.com`) — never the normal account password. Without it, Alertmanager
+  routes to `blackhole`: rules still evaluate and appear in Prometheus/Alertmanager, but no email is sent.
+- After editing `deploy/.env`: recreate Alertmanager (`docker compose ... up -d --force-recreate alertmanager`).
+- Local transport test (no real mail; needs host port 9093 free): `pnpm verify:alerts` → expects 12/12 checks.
+  Live rule path evidence: `docs/evidence/alerting-live-rule.txt` (bad webhook signatures → rule fires in 30s → Alertmanager).
+- Send a test alert (with the App Password configured; expect the email within ~20s, `group_wait` is 10s):
+
+```bash
+curl -fsS -X POST http://localhost:59093/api/v2/alerts -H 'content-type: application/json' \
+  -d '[{"labels":{"alertname":"BlinkutTestEmail","severity":"warning","service":"checkout"},"annotations":{"summary":"Blinkut email test","description":"Delivery check"}}]'
+```
+
+- Alert catalogue: `BlinkutServiceDown` (scrape failing 1m), `BlinkutCheckoutErrorRateHigh` (>5% for 1m with traffic),
+  `BlinkutCheckout5xx`, `BlinkutInventory5xx`, `BlinkutWebhookInvalidSignature` (critical, 30s),
+  `BlinkutWebhookDependencyErrors`, `BlinkutPspWebhookRetries`, `BlinkutCircuitBreakerOpen`, `BlinkutReserveP95High`,
+  `BlinkutRateLimitShedding`, `BlinkutOutboxBacklog`, `BlinkutOutboxLag`, `BlinkutDlqGrowth`. Resolved notifications are
+  sent too (`send_resolved: true`), grouped by `alertname`/`service`/`job`, repeated every 4h while firing.
 
 ## Start / stop / logs
 
@@ -39,6 +73,7 @@ pnpm typecheck && pnpm test
 pnpm smoke                                       # contract smoke, writes no long-lived state
 pnpm e2e                                         # 76-check integration suite (~2 min), restores PSP defaults
 pnpm verify:oversell -- --all
+pnpm verify:alerts                               # Alertmanager email transport (local mock SMTP; no real mail)
 ```
 
 ## Incidents

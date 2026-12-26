@@ -10,7 +10,7 @@ Everything runs with `restart: unless-stopped` and is managed by a systemd unit 
 ## Cost options through 31 Jan 2027
 
 The stack is one Compose project; from 27 Dec 2026 to 31 Jan 2027 is 36 days. Idle footprint measured locally with
-`docker stats`: ~1.4–1.6 GB RAM total across 14 containers (plus the host), low CPU when idle. Recommended VM:
+`docker stats`: ~1.4–1.7 GB RAM total across 15 containers (plus the host), low CPU when idle. Recommended VM:
 **2 vCPU, 4 GB RAM, 20+ GB disk** (2 GB may work but image builds and Postgres/Redpanda are tight).
 
 | Option | Cost through 31 Jan 2027 | Notes |
@@ -147,12 +147,59 @@ curl -fsS https://$SITE_ADDRESS/healthz && pnpm smoke
 Roll back by checking out the previous commit and rerunning `up -d --build` (migrations are forward-only; restore a
 backup if a migration must be undone). Keep the DB volumes (`pgdata`, `redpanda-data`, etc.) across rebuilds.
 
-## Alerts
+## Alerts (email)
 
-No alerting sink (email/Slack/Discord/Telegram webhook) is configured yet. The metrics needed for alerting are already
-exported (checkout error rate, webhook signature failures, 429s, outbox lag, DLQ growth, circuit breaker transitions,
-service `/readyz`). Once a notification endpoint is provided, add Alertmanager or a small watcher container that
-queries Prometheus and posts to that webhook; until then use the Grafana dashboard and `pnpm ops:diagnose`.
+Prometheus loads 13 alert rules from `deploy/observability/alert-rules.yml` and forwards firing/resolved alerts to
+Alertmanager. Rules cover: a service down, checkout error rate > 5%, checkout 5xx, inventory 5xx, payment webhook
+invalid signatures, webhook dependency errors, mock-psp webhook retries, circuit breaker open, reserve p95 > 1.5s,
+load shedding (429s/waiting room/bulkhead), outbox backlog/lag, and DLQ growth.
+
+Alertmanager emails them via Gmail SMTP:
+
+| Setting | Default | Notes |
+|---|---|---|
+| `ALERT_EMAIL_TO` | `karandaduretwo@gmail.com` | Recipient |
+| `ALERT_EMAIL_FROM` / `ALERT_SMTP_USERNAME` | `karandaduretwo@gmail.com` | Sender and SMTP login (must be the same Gmail account) |
+| `ALERT_SMTP_SMARTHOST` | `smtp.gmail.com:587` | STARTTLS (`ALERT_SMTP_REQUIRE_TLS=true`) |
+| `ALERT_SMTP_PASSWORD` | _(empty)_ | Gmail **App Password** — required for delivery |
+
+To enable delivery on the VM, create a Google **App Password** for the sender account (Google Account → Security →
+2-Step Verification → App passwords) and put it in `deploy/.env`:
+
+```bash
+ALERT_SMTP_PASSWORD=xxxx xxxx xxxx xxxx    # 16-char app password; do NOT use the normal account password
+```
+
+Then recreate Alertmanager:
+
+```bash
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.prod.yml \
+  up -d --force-recreate alertmanager
+docker exec blinkut-alertmanager-1 wget -qO- http://127.0.0.1:9093/-/ready
+```
+
+The Compose entrypoint renders `/tmp/alertmanager/alertmanager.yml` from env on every start and logs
+`email alerts enabled -> karandaduretwo@gmail.com via smtp.gmail.com:587`.
+
+If `ALERT_SMTP_PASSWORD` is empty (local dev default), Alertmanager logs `email disabled` and routes to a `blackhole`
+receiver: rules still evaluate and fire, alerts are visible at Prometheus `http://127.0.0.1:59090/alerts`, the
+Alertmanager API/UI (`http://127.0.0.1:59093` locally; tunnel it over SSH in prod), and the Grafana dashboard, but no
+mail is sent. Never commit `deploy/.env`; keep it mode `600`.
+
+Local transport verification (no real mail is sent): `pnpm verify:alerts` launches a mock SMTP server plus the real
+`prom/alertmanager` image and entrypoint, posts a test alert, and asserts SMTP AUTH and the rendered To/From/Subject/body
+(evidence: [`docs/evidence/alerting-email-test.txt`](evidence/alerting-email-test.txt)). The live rule path was also
+verified locally: invalid webhook signatures drove `BlinkutWebhookInvalidSignature` from pending to firing in 30s and
+it arrived in Alertmanager ([`docs/evidence/alerting-live-rule.txt`](evidence/alerting-live-rule.txt)).
+
+Once the VM is up and the App Password is set, send a real test email from the VM:
+
+```bash
+curl -fsS -X POST http://127.0.0.1:59093/api/v2/alerts -H 'content-type: application/json' \
+  -d '[{"labels":{"alertname":"BlinkutTestEmail","severity":"warning","service":"checkout"},"annotations":{"summary":"Blinkut email test","description":"Delivery check from the deployed stack"}}]'
+```
+
+Check `karandaduretwo@gmail.com` (group_wait is 10s; if nothing arrives, inspect `docker logs blinkut-alertmanager-1`).
 
 ## Security hardening checklist
 
@@ -164,7 +211,10 @@ queries Prometheus and posts to that webhook; until then use the Grafana dashboa
 - [ ] HTTPS certificate issued for `SITE_ADDRESS`; HTTP redirects to HTTPS (Caddy automatic).
 - [ ] Set `EVAL_MODE=false` only after evaluation no longer needs `/api/eval/*`.
 - [ ] Backups scheduled and copied off-box; restore tested once.
-- [ ] `docker compose ... ps` healthy; Grafana dashboard shows metrics and logs.
+- [ ] `ALERT_SMTP_PASSWORD` set to a Gmail App Password (not the account password) in `deploy/.env`; Alertmanager
+      recreated and the test alert email received at `karandaduretwo@gmail.com`.
+- [ ] `docker compose ... ps` healthy; Grafana dashboard shows metrics and logs; Prometheus `/rules` shows all 13
+      alert rules loaded and `/alertmanagers` shows the Alertmanager target.
 
 ## Not included
 

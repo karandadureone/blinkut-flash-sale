@@ -1,0 +1,23 @@
+
+> blinkut-flash-sale@1.0.0 verify:alerts /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools verify:alerts
+
+
+> @blinkut/tools@1.0.0 verify:alerts /home/karan/Accio-Project/tools
+> tsx src/verify-alerts.ts
+
+mock SMTP listening on 127.0.0.1:2526
+recipient karandaduretwo@gmail.com, expecting Alertmanager container blinkut-alert-email-verify-673566
+PASS temporary Alertmanager ready with rendered config — http://127.0.0.1:9093
+PASS test alert accepted by Alertmanager — HTTP 200
+PASS email captured by mock SMTP — 1 message(s)
+PASS SMTP AUTH attempted
+PASS SMTP AUTH username matches sender — karandaduretwo@gmail.com
+PASS To header matches configured recipient — karandaduretwo@gmail.com
+PASS From header matches configured sender — karandaduretwo@gmail.com
+PASS Subject identifies the Blinkut alert — [Blinkut] BlinkutTestEmail (firing)
+PASS multipart email rendered — multipart/alternative;  boundary=acddf41726f8b8e2de2ee9ca1e9
+PASS body contains alert summary
+PASS body contains alert description
+PASS no password leaked into captured message
+RESULT: 12/12 checks passed

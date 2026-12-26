@@ -1,8 +1,9 @@
 # Load Test Results (local)
 
 All numbers below were measured on **27 Dec 2026 (IST)** against the full Docker Compose stack on a single Linux
-machine (Node v22.14.0 host, 22 GiB RAM, NVMe disk, Docker Compose v5.8.1). The stack ran 14 containers (5 services,
-Postgres 16, Redis 7, Redpanda, Prometheus, Loki, Promtail, Grafana, Caddy, ops-mcp) on one host; traffic went through
+machine (Node v22.14.0 host, 22 GiB RAM, NVMe disk, Docker Compose v5.8.1). The stack ran 14 containers at the time
+of the load tests (5 services, Postgres 16, Redis 7, Redpanda, Prometheus, Loki, Promtail, Grafana, Caddy, ops-mcp) on
+one host; Alertmanager was added afterwards for email alerts and is not in the request path. Traffic went through
 Caddy on `http://localhost:8080`. These are **local** results; a deployed-URL rerun is pending VM provisioning.
 
 Raw evidence is in [`docs/evidence/`](evidence/).

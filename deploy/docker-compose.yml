@@ -276,7 +276,32 @@ services:
       - '127.0.0.1:${PROMETHEUS_PORT:-59090}:9090'
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
       - prometheus-data:/prometheus
+    depends_on:
+      - alertmanager
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    restart: unless-stopped
+    entrypoint: ['/bin/sh', '/etc/alertmanager/entrypoint.sh']
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-karandaduretwo@gmail.com}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-karandaduretwo@gmail.com}
+      ALERT_SMTP_SMARTHOST: ${ALERT_SMTP_SMARTHOST:-smtp.gmail.com:587}
+      ALERT_SMTP_USERNAME: ${ALERT_SMTP_USERNAME:-karandaduretwo@gmail.com}
+      ALERT_SMTP_PASSWORD: ${ALERT_SMTP_PASSWORD:-}
+      ALERT_SMTP_REQUIRE_TLS: ${ALERT_SMTP_REQUIRE_TLS:-true}
+    ports:
+      - '127.0.0.1:${ALERTMANAGER_PORT:-59093}:9093'
+    volumes:
+      - ./observability/alertmanager/entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro
+      - alertmanager-data:/alertmanager
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:9093/-/ready']
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   loki:
     image: grafana/loki:3.1.1
@@ -330,6 +355,7 @@ volumes:
   prometheus-data:
   loki-data:
   grafana-data:
+  alertmanager-data:
   caddy-data:
   caddy-config:
   promtail-positions:

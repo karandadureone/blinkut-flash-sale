@@ -5,7 +5,7 @@ payment simulator (`mock-psp`), an event-driven catalog read model with versione
 full observability, and an AI ops MCP server that answers questions like *"why did checkout errors spike at 20:03?"*.
 
 - **Stack:** TypeScript (Node 22, Fastify, Zod), PostgreSQL 16 (one database per service), Redis 7, Redpanda
-  (Kafka API), Prometheus, Loki, Promtail, Grafana, Caddy, Docker Compose.
+  (Kafka API), Prometheus, Alertmanager, Loki, Promtail, Grafana, Caddy, Docker Compose.
 - **Services:** `catalog`, `inventory`, `checkout`, `notification`, `mock-psp`, `ops-mcp` (plus `tools` CLIs).
 - **Contracts:** [`contracts/openapi.yaml`](contracts/openapi.yaml), [`contracts/events/`](contracts/events),
   [`docs/events.md`](docs/events.md).
@@ -52,6 +52,7 @@ flowchart LR
     Catalog & Inventory & Checkout & Notification & PSP -->|/metrics| Prometheus[Prometheus]
     Catalog & Inventory & Checkout & Notification & PSP -->|JSON logs via Docker| Promtail --> Loki[Loki]
     Prometheus --> Grafana
+    Prometheus -->|rules| Alertmanager[Alertmanager<br/>email alerts]
     Loki --> Grafana
     Prometheus --> Ops[ops-mcp :3010<br/>MCP + CLI]
     Loki --> Ops
@@ -78,7 +79,7 @@ flowchart LR
 - **Observability:** structured pino JSON logs with `correlation_id` propagated across HTTP/Kafka/webhooks, RED metrics
   for every service (`http_requests_total`, `http_request_duration_seconds`, `http_errors_total`) plus domain metrics
   (reservations, transitions, webhooks, saga errors, outbox lag, DLQ, cache hits, waiting room, circuit breakers),
-  Prometheus, Loki, and a provisioned 25-panel Grafana dashboard.
+  Prometheus, Alertmanager (email alerts), Loki, and a provisioned 25-panel Grafana dashboard.
 - **AI ops:** a real MCP server (`@modelcontextprotocol/sdk`) with `diagnose_checkout_spike`, `search_logs`,
   `query_metrics`, `get_order_trace`, `service_health` — over stdio or stateless Streamable HTTP. See
   [`docs/ai-ops.md`](docs/ai-ops.md).
@@ -117,7 +118,7 @@ tests/            unit tests (vitest)
 ```bash
 pnpm install                      # workspace dependencies (only needed for host-side tests/tools)
 pnpm test                         # 34 unit tests (webhook HMAC, JWT/admission, circuit breaker, ops-mcp time parsing)
-pnpm compose:up                   # builds the shared image and starts 14 containers (topic-init creates Kafka topics)
+pnpm compose:up                   # builds the shared image and starts 15 containers (topic-init creates Kafka topics)
 pnpm smoke                        # contract smoke: eval setup → catalog → reserve → checkout → webhook → CONFIRMED
 pnpm e2e                          # full 76-check integration suite (~2 min; see docs/load-test-results.md)
 ```
@@ -126,7 +127,7 @@ pnpm e2e                          # full 76-check integration suite (~2 min; see
 |---|---|
 | Public API (Caddy) | `http://localhost:8080` (`/healthz`, `/api/*`) |
 | Grafana dashboard | `http://localhost:8080/grafana/` — `admin` / `blinkut-admin` (dev defaults) |
-| Prometheus / Loki | `http://localhost:59090` / `http://localhost:53100` (loopback) |
+| Prometheus / Alertmanager / Loki | `http://localhost:59090` / `http://localhost:59093` / `http://localhost:53100` (loopback) |
 | MCP (Streamable HTTP) | `http://localhost:53010/mcp` (loopback) |
 | Postgres / Redis / Redpanda | `localhost:55432` (`blinkut`/`blinkut`) / `localhost:56379` / `localhost:59092` (loopback) |
 | Internal service ports | catalog 53002, inventory 53001, checkout 53003, notification 53004, mock-psp 53006 |
@@ -149,6 +150,7 @@ Stop the stack with `pnpm compose:down` (add `-v` to also delete volumes).
 | `pnpm dlq:demo` / `pnpm dlq` / `pnpm dlq -- --replay <index\|all>` | DLQ demo, list, and replay |
 | `pnpm replay:catalog` | Rebuilds the catalog projection from `inventory.events` and verifies it matches |
 | `pnpm incident:demo` | Induces a real PSP↔checkout secret mismatch, asks the MCP server why checkout errors spiked, remediates |
+| `pnpm verify:alerts` | End-to-end Alertmanager → email verification against a local mock SMTP server (no real mail sent; needs host port 9093 free) |
 | `pnpm ops:diagnose -- --at "20:03"` | CLI version of the AI ops diagnosis (IST by default, override `DISPLAY_TIMEZONE`) |
 | `pnpm ops:mcp` | MCP server over stdio |
 | `pnpm restock -- --store <id> --token <jwt>` / `pnpm nearest` | Restock suggestions CLI / nearest-store demo |
@@ -271,6 +273,8 @@ All services run from one shared image (`deploy/Dockerfile`) and are configured 
 | `CATALOG_CACHE_TTL_SECONDS` / `CATALOG_CACHE_ENABLED` | `30` / `true` | Version-keyed catalog cache (immutable keys; TTL is only a Redis memory bound) |
 | `MOCK_PSP_FORCE_OUTCOME` / `MOCK_PSP_FAILURE_RATE` / `MOCK_PSP_MIN_DELAY_MS` / `MOCK_PSP_MAX_DELAY_MS` | `random` / `0.15` / `500` / `3000` | PSP simulation |
 | `DISPLAY_TIMEZONE` | `Asia/Kolkata` | Timezone used by `ops-mcp` for `HH:MM` inputs (`PROMETHEUS_URL`, `LOKI_URL`, `*_BASE_URL` configure clients) |
+| `ALERT_EMAIL_TO` / `ALERT_EMAIL_FROM` / `ALERT_SMTP_USERNAME` | `karandaduretwo@gmail.com` | Alert recipient, sender and Gmail SMTP username (`ALERT_SMTP_SMARTHOST` defaults to `smtp.gmail.com:587`) |
+| `ALERT_SMTP_PASSWORD` | _(empty)_ | Gmail **App Password** for the sender account; empty disables delivery (alerts route to a blackhole receiver and remain visible in Prometheus/Alertmanager) |
 
 Production values and secrets are listed in [`deploy/.env.production.example`](deploy/.env.production.example).
 See [`docs/runbook.md`](docs/runbook.md) for reset/replay/rollback procedures.
@@ -286,6 +290,14 @@ See [`docs/runbook.md`](docs/runbook.md) for reset/replay/rollback procedures.
   `packages/shared/src/metrics.ts`).
 - **Dashboard:** `deploy/observability/grafana/dashboards/blinkut.json` is auto-provisioned with Prometheus and Loki
   data sources. Screenshot: [`docs/evidence/grafana.png`](docs/evidence/grafana.png).
+- **Alerts:** 13 Prometheus rules in `deploy/observability/alert-rules.yml` (service down, checkout error rate/5xx,
+  webhook signature failures, circuit breaker open, reserve p95, load shedding, outbox backlog/lag, DLQ growth) feed
+  Alertmanager, which emails `karandaduretwo@gmail.com` via Gmail SMTP. Delivery is enabled when
+  `ALERT_SMTP_PASSWORD` holds a Gmail App Password; without it, rules still evaluate and fire in
+  Prometheus/Alertmanager but mail is routed to a blackhole. Transport is verified end-to-end with `pnpm verify:alerts`
+  ([`docs/evidence/alerting-email-test.txt`](docs/evidence/alerting-email-test.txt)); a live bad-signature alert was
+  also observed traversing Prometheus rule → Alertmanager
+  ([`docs/evidence/alerting-live-rule.txt`](docs/evidence/alerting-live-rule.txt)).
 - **AI ops MCP:** see [`docs/ai-ops.md`](docs/ai-ops.md). Example from a real induced incident
   ([`docs/evidence/ai-ops-diagnosis.txt`](docs/evidence/ai-ops-diagnosis.txt)):
 
@@ -321,6 +333,8 @@ Everything is reproducible locally; raw outputs are in [`docs/evidence/`](docs/e
 | Chaos (`pnpm chaos`) | 19/19 checks: catalog/notification/checkout outages, convergence, no duplicates | [`docs/evidence/chaos.txt`](docs/evidence/chaos.txt) |
 | DLQ + replay (`pnpm dlq:demo`) | 6/6 checks: poison → DLQ, valid record replayed, idempotent re-replay | [`docs/evidence/dlq-demo.txt`](docs/evidence/dlq-demo.txt) |
 | Induced incident + MCP diagnosis (`pnpm incident:demo`) | 14/14 checks: root cause `webhook_invalid_signature`, high confidence, remediation recovers | [`docs/evidence/incident-diagnosis-run.txt`](docs/evidence/incident-diagnosis-run.txt), [`docs/evidence/ai-ops-mcp-diagnosis.json`](docs/evidence/ai-ops-mcp-diagnosis.json) |
+| Email alerting transport (`pnpm verify:alerts`) | 12/12 checks: rendered Alertmanager config, SMTP AUTH, To/From/Subject/body to `karandaduretwo@gmail.com` via mock SMTP | [`docs/evidence/alerting-email-test.txt`](docs/evidence/alerting-email-test.txt) |
+| Live alert rule → Alertmanager | 5 bad-signature webhooks → `BlinkutWebhookInvalidSignature` pending → firing after 30s, active in Alertmanager | [`docs/evidence/alerting-live-rule.txt`](docs/evidence/alerting-live-rule.txt) |
 
 ---
 
@@ -374,4 +388,7 @@ Everything is reproducible locally; raw outputs are in [`docs/evidence/`](docs/e
 - **GitHub:** public repository **https://github.com/karandadureone/blinkut-flash-sale** (owner `karandadureone`,
   `main` branch pushed).
 - **Hosting:** not started — needs a VM the user authorises (preferably Oracle Cloud Always Free; see
-  [`docs/deploy.md`](docs/deploy.md)) and the alert endpoint once the project is running locally.
+  [`docs/deploy.md`](docs/deploy.md)).
+- **Email alerts:** wired to `karandaduretwo@gmail.com` and transport-verified locally (`pnpm verify:alerts`);
+  real delivery requires a Gmail App Password in `ALERT_SMTP_PASSWORD` (never commit it; see
+  [`docs/deploy.md`](docs/deploy.md#alerts)).

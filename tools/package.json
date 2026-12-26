@@ -16,7 +16,8 @@
     "burst": "tsx src/burst.ts",
     "chaos": "tsx src/chaos.ts",
     "dlq:demo": "tsx src/dlq-demo.ts",
-    "incident:demo": "tsx src/incident-demo.ts"
+    "incident:demo": "tsx src/incident-demo.ts",
+    "verify:alerts": "tsx src/verify-alerts.ts"
   },
   "dependencies": {
     "@blinkut/shared": "workspace:*",

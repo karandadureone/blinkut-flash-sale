@@ -26,7 +26,8 @@
     "restock": "pnpm --filter @blinkut/tools restock",
     "nearest": "pnpm --filter @blinkut/tools nearest",
     "burst": "pnpm --filter @blinkut/tools burst",
-    "incident:demo": "pnpm --filter @blinkut/tools incident:demo"
+    "incident:demo": "pnpm --filter @blinkut/tools incident:demo",
+    "verify:alerts": "pnpm --filter @blinkut/tools verify:alerts"
   },
   "devDependencies": {
     "@types/jsonwebtoken": "^9.0.7",

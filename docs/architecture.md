@@ -35,7 +35,7 @@ retry/DLQ, outbox relay, Redis token bucket, bulkhead, circuit breaker, Postgres
 All services run from one image (`deploy/Dockerfile`) — only the start command and environment differ.
 
 Infrastructure (all on one Docker network in the Compose deployment): PostgreSQL 16, Redis 7, Redpanda (Kafka API),
-Prometheus, Loki + Promtail, Grafana, Caddy.
+Prometheus, Alertmanager (email), Loki + Promtail, Grafana, Caddy.
 
 ## Public API
 
@@ -224,8 +224,12 @@ and its webhook may be in flight or delayed.
   `consumer_events_total`, `dlq_events_total`, `catalog_cache_requests_total{result}`,
   `waiting_room_*`, `rate_limited_total{reason}`, `bulkhead_*`, `circuit_breaker_transitions_total{service,dependency,state}`,
   `db_pool_waiting_count`. Definitions: `packages/shared/src/metrics.ts`.
-- **Alerts:** thresholds/expressions are in the dashboard panels; no Alertmanager/notification sink is wired yet
-  (see [deploy.md](deploy.md#alerts)).
+- **Alerts:** 13 Prometheus rules in `deploy/observability/alert-rules.yml` cover service down, checkout error
+  rate/5xx, webhook invalid signatures/dependency errors, mock-psp webhook retries, circuit breaker open, reserve
+  p95, load shedding, outbox backlog/lag and DLQ growth. Prometheus forwards to Alertmanager (`127.0.0.1:59093`),
+  which emails `karandaduretwo@gmail.com` via Gmail SMTP when `ALERT_SMTP_PASSWORD` holds an App Password and routes
+  to a `blackhole` receiver otherwise (rules still fire and remain visible). Transport is verified end-to-end by
+  `pnpm verify:alerts`; see [deploy.md](deploy.md#alerts-email).
 - **Dashboard:** `deploy/observability/grafana/dashboards/blinkut.json` (25 panels) auto-provisioned with Prometheus
   and Loki data sources; screenshot at `docs/evidence/grafana.png`.
 - **AI ops:** see [ai-ops.md](ai-ops.md).
