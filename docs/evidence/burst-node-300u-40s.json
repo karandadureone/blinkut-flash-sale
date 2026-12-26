@@ -1,0 +1,90 @@
+{
+  "started_at": "2026-12-26T21:17:02.677Z",
+  "finished_at": "2026-12-26T21:17:06.738Z",
+  "base_url": "http://localhost:8080",
+  "scenario": {
+    "store_id": "burst-my4x6vrp",
+    "product_id": "flash-my4x6vrp",
+    "users": 300,
+    "stock": 40,
+    "checkout": true,
+    "allow_nearest_store": false
+  },
+  "browse": {
+    "statuses": {
+      "200:HIT": 300
+    },
+    "latency": {
+      "count": 300,
+      "avg_ms": 432.9,
+      "p50_ms": 422.2,
+      "p95_ms": 705.3,
+      "p99_ms": 721.4,
+      "max_ms": 748.6
+    }
+  },
+  "reserve": {
+    "duration_seconds": 0.921,
+    "rps": 325.7,
+    "statuses": {
+      "201": 40,
+      "409:SOLD_OUT": 260
+    },
+    "latency": {
+      "count": 300,
+      "avg_ms": 661.8,
+      "p50_ms": 680.8,
+      "p95_ms": 857.6,
+      "p99_ms": 868,
+      "max_ms": 873.2
+    },
+    "errors_sample": [],
+    "accepted": 40
+  },
+  "checkout": {
+    "attempted": 40,
+    "statuses": {
+      "201": 40
+    },
+    "latency": {
+      "count": 40,
+      "avg_ms": 283.4,
+      "p50_ms": 290.5,
+      "p95_ms": 340,
+      "p99_ms": 341.1,
+      "max_ms": 341.1
+    },
+    "orders_created": 40
+  },
+  "settlement": {
+    "order_statuses": {
+      "CONFIRMED": 40
+    },
+    "unsettled_count": 0,
+    "confirmed_with_exactly_one_notification": 40
+  },
+  "inventory": {
+    "after_reserve": {
+      "on_hand": 40,
+      "reserved": 40,
+      "sold": 0,
+      "available": 0
+    },
+    "final": {
+      "on_hand": 40,
+      "reserved": 0,
+      "sold": 40,
+      "available": 0,
+      "stock_version": 81
+    },
+    "oversell_after_reserve": 0,
+    "oversell_final": 0
+  },
+  "checks": {
+    "zero_oversell": true,
+    "accepted_equals_stock": true,
+    "zero_5xx_reserve": true,
+    "no_unsettled_orders": true,
+    "notifications_complete": true
+  }
+}

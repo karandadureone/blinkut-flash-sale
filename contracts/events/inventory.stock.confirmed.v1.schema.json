@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.dev/schemas/events/inventory.stock.confirmed.v1.schema.json",
+  "title": "inventory.stock.confirmed.v1",
+  "description": "Emitted in the same transaction that moves qty from reserved to sold. Catalog appends it to sales_ledger for restock suggestions.",
+  "allOf": [
+    {
+      "$ref": "./envelope.schema.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "inventory.stock.confirmed.v1"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "store_id",
+            "product_id",
+            "product",
+            "on_hand",
+            "reserved",
+            "sold",
+            "available",
+            "stock_version",
+            "reservation_id",
+            "user_id",
+            "qty",
+            "expires_at",
+            "order_id",
+            "reservation_status"
+          ],
+          "properties": {
+            "store_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "product_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "product": {
+              "type": "object",
+              "required": [
+                "name",
+                "price_cents",
+                "currency"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "price_cents": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "on_hand": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reserved": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sold": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "available": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "stock_version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reservation_id": {
+              "type": "string"
+            },
+            "user_id": {
+              "type": "string"
+            },
+            "qty": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "expires_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "order_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "reservation_status": {
+              "type": "string",
+              "enum": [
+                "CONFIRMED",
+                "RELEASED",
+                "EXPIRED"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "data"
+      ]
+    }
+  ]
+}

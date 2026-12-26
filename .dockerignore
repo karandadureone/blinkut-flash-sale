@@ -1,0 +1,12 @@
+node_modules
+**/node_modules
+.git
+.tools
+docs
+loadtest/results
+test-results
+coverage
+*.log
+.env
+.env.*
+!.env.example

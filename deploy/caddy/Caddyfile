@@ -1,0 +1,45 @@
+{
+	admin off
+	auto_https off
+}
+
+:{$HTTP_PORT:8080} {
+	encode zstd gzip
+
+	route {
+		@health path /healthz
+		respond @health "ok" 200
+
+		handle /api/stores/* {
+			reverse_proxy catalog:3002
+		}
+		handle /api/cart/* {
+			reverse_proxy inventory:3001
+		}
+		handle /api/eval/* {
+			reverse_proxy inventory:3001
+		}
+		handle /api/waiting-room/* {
+			reverse_proxy inventory:3001
+		}
+		handle /api/checkout* {
+			reverse_proxy checkout:3003
+		}
+		handle /api/payments/* {
+			reverse_proxy checkout:3003
+		}
+		handle /api/orders/* {
+			reverse_proxy checkout:3003
+		}
+		handle /api/notifications* {
+			reverse_proxy notification:3004
+		}
+		handle /grafana/* {
+			reverse_proxy grafana:3000
+		}
+
+		handle {
+			respond `{"error":{"code":"NOT_FOUND","message":"Route not found"}}` 404
+		}
+	}
+}

@@ -1,0 +1,20 @@
+[Unit]
+Description=Blinkut Flash Sale stack (Docker Compose, prod override)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/blinkut
+EnvironmentFile=-/opt/blinkut/deploy/.env
+# --env-file is explicit so compose picks deploy/.env even when invoked from another directory.
+ExecStart=/usr/bin/docker compose --env-file /opt/blinkut/deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build --remove-orphans
+ExecStop=/usr/bin/docker compose --env-file /opt/blinkut/deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.prod.yml down
+ExecReload=/usr/bin/docker compose --env-file /opt/blinkut/deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build --remove-orphans
+TimeoutStartSec=1200
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target

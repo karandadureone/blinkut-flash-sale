@@ -1,0 +1,15 @@
+
+> blinkut-flash-sale@1.0.0 test /home/karan/Accio-Project
+> vitest run
+
+
+ RUN  v2.1.9 /home/karan/Accio-Project
+
+ ✓ tests/unit.test.ts (34 tests) 147ms
+
+ Test Files  1 passed (1)
+      Tests  34 passed (34)
+   Start at  03:00:19
+   Duration  901ms (transform 192ms, setup 0ms, collect 445ms, tests 147ms, environment 0ms, prepare 111ms)
+
+UNIT_EXIT=0

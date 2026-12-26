@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.dev/schemas/events/dlq-record.schema.json",
+  "title": "DLQ record",
+  "description": "Value written to inventory.events.dlq / order.events.dlq after a consumer exhausts retries for an event.",
+  "type": "object",
+  "required": [
+    "original_topic",
+    "original_key",
+    "original_event",
+    "consumer",
+    "error",
+    "attempts",
+    "failed_at"
+  ],
+  "properties": {
+    "original_topic": {
+      "type": "string"
+    },
+    "original_key": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "original_event": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "consumer": {
+      "type": "string"
+    },
+    "error": {
+      "type": "string"
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "failed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,5 @@
+
+> blinkut-flash-sale@1.0.0 typecheck /home/karan/Accio-Project
+> tsc --noEmit -p tsconfig.json
+
+TYPECHECK_EXIT=0

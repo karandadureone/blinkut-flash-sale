@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.dev/schemas/events/inventory.product.seeded.v1.schema.json",
+  "title": "inventory.product.seeded.v1",
+  "description": "Emitted by inventory when eval/setup or bootstrap seeds or resets a (store_id, product_id) row. Reset bumps stock_version with a new epoch so it always wins in the catalog projection.",
+  "allOf": [
+    {
+      "$ref": "./envelope.schema.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "inventory.product.seeded.v1"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "store_id",
+            "product_id",
+            "product",
+            "on_hand",
+            "reserved",
+            "sold",
+            "available",
+            "stock_version"
+          ],
+          "properties": {
+            "store_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "product_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "product": {
+              "type": "object",
+              "required": [
+                "name",
+                "price_cents",
+                "currency"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "price_cents": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "on_hand": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reserved": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sold": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "available": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "stock_version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "data"
+      ]
+    }
+  ]
+}

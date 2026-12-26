@@ -1,0 +1,38 @@
+
+> blinkut-flash-sale@1.0.0 incident:demo /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools incident:demo
+
+
+> @blinkut/tools@1.0.0 incident:demo /home/karan/Accio-Project/tools
+> tsx src/incident-demo.ts
+
+
+── 1. Induce a real incident: PSP signs webhooks with the wrong secret ──
+  mock-psp recreated with a mismatched signing secret; checkout still trusts whsec_aiopen_r2_test
+  placed 40/40 orders starting at 2026-12-26T21:25:24.322Z
+  PASS  orders created (checkout intent creation still succeeds) — orders=40
+  PASS  checkout is rejecting PSP webhooks (invalid_signature counter climbing) — total=120 rate=2.07/s
+  PASS  affected orders remain unsettled (PAYMENT_PENDING) — status=PAYMENT_PENDING
+  running diagnosis: "why did checkout errors spike at 02:55?" (Asia/Kolkata)
+
+── 2. AI ops MCP server (HTTP, Streamable HTTP JSON-RPC) answers the question ──
+  PASS  MCP initialize succeeds — server=blinkut-ops-mcp protocol=2025-03-26
+  PASS  MCP exposes all five ops tools — diagnose_checkout_spike, search_logs, query_metrics, get_order_trace, service_health
+  PASS  MCP tools/call returns a diagnosis payload — isError=false
+  question: why did checkout errors spike at 02:55?
+  summary:  Checkout errors spiked around 2026-12-27 02:55:00 Asia/Kolkata: top cause "Payment webhooks rejected: invalid signature/timestamp" (webhook_invalid_signature) — during avg 2.2145, peak 2.2145 vs before avg 0. Checkout error rate 0.00% → 91.72% (peak 91.72%), p95 0.105s → 0.005s.
+  ROOT CAUSE: Payment webhooks rejected: invalid signature/timestamp [webhook_invalid_signature] (confidence: high)
+  PASS  diagnosis identifies the webhook signature mismatch as root cause — root_cause=webhook_invalid_signature confidence=high
+  PASS  diagnosis explains the PAYMENT_WEBHOOK_SECRET mismatch — Checkout is rejecting PSP webhooks during signature verification (2.215/s on average, peak 2.215/s, vs 0.000/s before). Rejected callbacks n...
+  PASS  Loki log evidence groups "payment webhook rejected: invalid signature" — [checkout] x160: payment webhook rejected: invalid signature
+  PASS  sample correlation IDs included for follow-up — sample=ee43cad8-1ef5-4ba7-bbda-3f0b378f4cf7, b403a2f2-d027-4cd0-a4a6-372771e49b09, 8b76dd23-96b4-4158-b8e1-8b5839fa7345
+  PASS  webhook_invalid_signature is the top-ranked elevated signal — top=webhook_invalid_signature during_max=2.2145 before_avg=0
+  PASS  CLI `pnpm ops:diagnose -- --at "<HH:MM>"` reports the same root cause
+
+── 3. Remediate: restore the shared secret and watch checkout recover ──
+  recreating mock-psp with the correct webhook secret...
+  PASS  new order confirms after secret is restored — status=CONFIRMED
+  PASS  invalid-signature rate drains back to zero after remediation — rate=0.0000/s
+  webhook success rate over last 2m: 0.352/s (retries of previously rejected deliveries now succeed or orders were already cancelled/refunded)
+
+Blinkut induced incident + AI ops MCP diagnosis: 14 passed, 0 failed

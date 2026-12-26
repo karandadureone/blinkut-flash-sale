@@ -1,0 +1,43 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: catalog
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['catalog:3002']
+        labels:
+          compose_service: catalog
+
+  - job_name: inventory
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['inventory:3001']
+        labels:
+          compose_service: inventory
+
+  - job_name: checkout
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['checkout:3003']
+        labels:
+          compose_service: checkout
+
+  - job_name: notification
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['notification:3004']
+        labels:
+          compose_service: notification
+
+  - job_name: mock-psp
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['mock-psp:3006']
+        labels:
+          compose_service: mock-psp

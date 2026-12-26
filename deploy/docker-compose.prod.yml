@@ -1,0 +1,21 @@
+# Production override: HTTPS edge on 80/443 with automatic Let's Encrypt certificates (via sslip.io or a real domain).
+# Usage on the VM (from the repo root):
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build
+# Values come from deploy/.env (copied from deploy/.env.production.example).
+services:
+  caddy:
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in deploy/.env}
+      ACME_EMAIL: ${ACME_EMAIL:-ops@example.com}
+    ports: !override
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes: !override
+      - ./caddy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  grafana:
+    environment:
+      GF_SERVER_ROOT_URL: https://${SITE_ADDRESS:?set SITE_ADDRESS in deploy/.env}/grafana

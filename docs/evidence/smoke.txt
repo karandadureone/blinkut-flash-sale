@@ -1,0 +1,17 @@
+
+> blinkut-flash-sale@1.0.0 smoke /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools smoke
+
+
+> @blinkut/tools@1.0.0 smoke /home/karan/Accio-Project/tools
+> tsx src/smoke.ts
+
+Blinkut smoke test against http://localhost:8080
+Seeded smoke-store-my4xn3yy/smoke-product-my4xn3yy stock=3 stock_version=1 catalog_synced=true
+Catalog OK (x-cache=HIT, stock=3)
+Attempt 1: reservation=res_2fa77a10-7584-4310-819e-33b27d6261c8 order=ord_3cc539bd-0888-4412-8168-85ab67c4a346 status=PAYMENT_PENDING payment=pay_54ceba80-36eb-4c6b-84c2-9dff3ec8c986 (PENDING)
+  -> order ord_3cc539bd-0888-4412-8168-85ab67c4a346 settled as CONFIRMED
+Notifications=1, inventory state: on_hand=3 reserved=0 sold=1 available=2
+
+SMOKE PASS — order ord_3cc539bd-0888-4412-8168-85ab67c4a346 CONFIRMED, catalog synced, notification delivered once.
+SMOKE_EXIT=0

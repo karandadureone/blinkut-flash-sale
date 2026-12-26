@@ -1,0 +1,14 @@
+
+> blinkut-flash-sale@1.0.0 replay:catalog /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools replay:catalog
+
+
+> @blinkut/tools@1.0.0 replay:catalog /home/karan/Accio-Project/tools
+> tsx src/replay-catalog.ts
+
+Catalog before replay: products=29 stores=29 processed_events=528 sales={"count":214,"qty":214}
+Catalog projection reset. Replaying inventory.events from earliest offset...
+Replayed 530 event(s): applied=517 skipped_stale_or_duplicate=12 rejected_invalid_poison=1 errors=0
+Catalog after replay:  products=29 stores=29 processed_events=528 sales={"count":214,"qty":214}
+Projection identical to pre-replay snapshot: YES
+REPLAY VERIFIED: catalog projection rebuilt from the event log and matches the pre-replay state.

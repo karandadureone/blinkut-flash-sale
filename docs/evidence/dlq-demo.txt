@@ -1,0 +1,60 @@
+
+> blinkut-flash-sale@1.0.0 dlq:demo /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools dlq:demo
+
+
+> @blinkut/tools@1.0.0 dlq:demo /home/karan/Accio-Project/tools
+> tsx src/dlq-demo.ts
+
+{"level":"WARN","timestamp":"2026-12-26T21:22:31.319Z","logger":"kafkajs","message":"KafkaJS v2.0.0 switched default partitioner. To retain the same partitioning behavior as in previous versions, create the producer with the option \"createPartitioner: Partitioners.LegacyPartitioner\". See the migration guide at https://kafka.js.org/docs/migration-guide-v2.0.0#producer-new-default-partitioner for details. Silence this warning by setting the environment variable \"KAFKAJS_NO_PARTITIONER_WARNING=1\""}
+{"level":"WARN","timestamp":"2026-12-26T21:22:31.320Z","logger":"kafkajs","message":"[Producer] Limiting retries for the idempotent producer may invalidate EoS guarantees"}
+Producing poison event evt_6598b01b-d4a9-41ab-80f5-244d3b3cc2c3 -> inventory.events
+Producing valid DLQ record for event evt_26caddd6-7395-4744-8725-e080c60605e9 -> inventory.events.dlq
+
+DLQ contents (2 record(s) total):
+  [0] inventory.events.dlq consumer=catalog-projection attempts=3 original_topic=inventory.events event=evt_6598b01b-d4a9-41ab-80f5-244d3b3cc2c3 (inventory.stock.reserved.v1) error=[
+  {
+    "code": "too_small",
+    "minimum": 1,
+    "type": "number",
+    "inclusive": true,
+    "exact": false,
+    "message": "Number must be greater than or equal to 1",
+    "path": [
+      "stock_version"
+    ]
+  }
+]
+  [1] inventory.events.dlq consumer=catalog-projection attempts=3 original_topic=inventory.events event=evt_26caddd6-7395-4744-8725-e080c60605e9 (inventory.product.seeded.v1) error=simulated: catalog database temporarily unavailable during original delivery
+  PASS  poison event routed to inventory.events.dlq after consumer retries — dlq_topic=inventory.events.dlq attempts=3 error=[
+  {
+    "code": "too_small",
+    "minimum": 1,
+    "type": "number",
+    "incl
+  PASS  valid event is not yet projected (sitting in DLQ)
+
+$ pnpm dlq -- --replay 1
+  DLQ scan (inventory.events.dlq, order.events.dlq): 2 message(s)
+    [0] inventory.events.dlq partition=0 offset=0 consumer=catalog-projection attempts=3 original_topic=inventory.events original_event=evt_6598b01b-d4a9-41ab-80f5-244d3b3cc2c3 (inventory.stock.reserved.v1) error=[
+    {
+      "code": "too_small",
+      "minimum": 1,
+      "type": "number",
+      "inclusive": true,
+      "exact": false,
+      "message": "Number must be greater than or equal to 1",
+      "path": [
+        "stock_version"
+      ]
+    }
+  ]
+    [1] inventory.events.dlq partition=2 offset=0 consumer=catalog-projection attempts=3 original_topic=inventory.events original_event=evt_26caddd6-7395-4744-8725-e080c60605e9 (inventory.product.seeded.v1) error=simulated: catalog database temporarily unavailable during original delivery
+    replayed [1] -> inventory.events key=dlq-good-my4xdxcm:phone-good-my4xdxcm event=evt_26caddd6-7395-4744-8725-e080c60605e9 (inventory.product.seeded.v1)
+  Replayed 1 DLQ message(s). Original DLQ records are retained for audit.
+  PASS  replay CLI republished the valid record to inventory.events
+  PASS  catalog projection applied the replayed event (stock=7, version=1) — stock=7 stock_version=1 name=Replayed Phone
+  PASS  DLQ records retained for audit after replay (originals not deleted) — dlq_count=2
+  PASS  replaying the same record again is idempotent (consumer inbox dedupe) — stock=7 version=1 dlq_events_processed_for_store=1
+
+Blinkut DLQ demo: 6 passed, 0 failed

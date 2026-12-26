@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.dev/schemas/events/order.refunded.v1.schema.json",
+  "title": "order.refunded.v1",
+  "description": "Emitted after mock-psp acknowledged the refund for a paid but unconfirmable order (PAYMENT_AFTER_FAILURE, LATE_PAYMENT_AFTER_CANCEL, ...).",
+  "allOf": [
+    {
+      "$ref": "./envelope.schema.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "order.refunded.v1"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "order_id",
+            "user_id",
+            "store_id",
+            "product_id",
+            "qty",
+            "amount_cents",
+            "currency",
+            "reservation_id",
+            "payment_id",
+            "order_version",
+            "order_status"
+          ],
+          "properties": {
+            "order_id": {
+              "type": "string"
+            },
+            "user_id": {
+              "type": "string"
+            },
+            "store_id": {
+              "type": "string"
+            },
+            "product_id": {
+              "type": "string"
+            },
+            "qty": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "amount_cents": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            },
+            "reservation_id": {
+              "type": "string"
+            },
+            "payment_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "order_version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "order_status": {
+              "type": "string",
+              "enum": [
+                "CONFIRMED",
+                "PAYMENT_FAILED",
+                "CANCELLED",
+                "REFUNDED"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "refund_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "data"
+      ]
+    }
+  ]
+}

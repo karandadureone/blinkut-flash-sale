@@ -1,0 +1,105 @@
+
+> blinkut-flash-sale@1.0.0 e2e /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools e2e
+
+
+> @blinkut/tools@1.0.0 e2e /home/karan/Accio-Project/tools
+> tsx src/e2e.ts
+
+Blinkut e2e against http://localhost:8080 (run my4xn62j)
+  PASS  public /healthz responds 200
+  PASS  mock-psp test hook reachable — force_outcome=success
+
+── A. Auth, validation, idempotency, sold-out, webhook signatures, happy path ──
+  PASS  eval setup returns users with tokens
+  PASS  eval setup syncs catalog — stock_version=1
+  PASS  catalog without auth -> 401 — got 401
+  PASS  reserve without auth -> 401 — got 401
+  PASS  checkout without auth -> 401 — got 401
+  PASS  reserve returns 201 with reservation_id — status=201 id=res_64a62935-7e68-4659-af1f-cbce43aab567
+  PASS  reserve replay with same Idempotency-Key returns same reservation
+  PASS  reserve same key different body -> 409 IDEMPOTENCY_CONFLICT — got 409 IDEMPOTENCY_CONFLICT
+  PASS  second user reserves remaining stock — status=201
+  PASS  third user gets 409 SOLD_OUT — got 409 SOLD_OUT
+  PASS  inventory state after reserves: reserved=2 available=0 — {"on_hand":2,"reserved":2,"available":0}
+  PASS  checkout without Idempotency-Key -> 400 IDEMPOTENCY_KEY_REQUIRED — got 400 IDEMPOTENCY_KEY_REQUIRED
+  PASS  checkout with another user's reservation -> 403 — got 403
+  PASS  checkout unknown reservation -> 404 — got 404
+  PASS  checkout returns 201 with order id + PAYMENT_PENDING — status=201 order=ord_d8488396-9de8-4e76-afcf-e50502cb2fd1 state=PAYMENT_PENDING
+  PASS  checkout order has amount 49900 INR and payment id
+  PASS  concurrent duplicate checkouts converge on one order — 200:same,200:same,200:same,200:same,200:same
+  PASS  checkout same key different reservation -> 409 IDEMPOTENCY_CONFLICT — got 409 IDEMPOTENCY_CONFLICT
+  PASS  webhook with bad signature -> 401 — got 401
+  PASS  webhook signed with wrong secret -> 401 — got 401
+  PASS  webhook with timestamp outside tolerance -> 401 — got 401
+  PASS  webhook without X-Signature -> 401 — got 401
+  PASS  order becomes CONFIRMED after payment webhook — status=CONFIRMED payment=SUCCEEDED
+  PASS  order timeline records order.confirmed.v1
+  PASS  notification worker delivers exactly one CONFIRMED notification — count=1 type=ORDER_CONFIRMED
+  PASS  catalog reflects confirmed sale within seconds — stock=0 stock_version=4
+  PASS  catalog second read is served from versioned cache — x-cache=HIT
+  PASS  reading another user's order -> 403 — got 403
+  PASS  reading own order -> 200
+  PASS  reading order without auth -> 401 — got 401
+
+── B. Duplicate/concurrent webhooks, out-of-order webhooks, restock projection ──
+  PASS  order B created
+  PASS  6 concurrent duplicate webhooks all return 200 — 200,200,200,200,200,200
+  PASS  duplicate webhooks processed exactly once (1 processed, 5 duplicates) — new:CONFIRMED,dup:CONFIRMED,dup:CONFIRMED,dup:CONFIRMED,dup:CONFIRMED,dup:CONFIRMED
+  PASS  order B CONFIRMED from concurrent webhooks
+  PASS  exactly one order.confirmed.v1 emitted — count=1
+  PASS  real PSP webhook after manual webhook is deduped/idempotent — webhooks=2 status=CONFIRMED
+  PASS  notification for order B created exactly once — count=1 types=ORDER_CONFIRMED
+  PASS  restock suggestion computes velocity/days-of-cover/reorder qty — {"product_id":"phone-b-my4xn62j","name":"Blinkut B Phone","current_stock":1,"stock_version":3,"units_sold_in_window":1,"velocity_units_per_day":1,"days_of_cover":1,"reorder_point":3,"target_level":10,"suggested_reorder_qty":9,"needs_restock":true,"reason":"stockout_risk_before_lead_time"}
+  PASS  out-of-order payment.failed webhook accepted — status=200 order=PAYMENT_FAILED
+  PASS  reservation released after early failure webhook
+  PASS  late payment success after release -> REFUNDED (never CONFIRMED) — status=REFUNDED reason=PAYMENT_AFTER_FAILURE refund=re_058390aa-914f-4499-8d3d-a5d7d4146437
+  PASS  no order.confirmed.v1 emitted for order C — order.payment_failed.v1,order.refunded.v1
+  PASS  inventory after late-success refund: available=1 sold=0 — {"available":1,"sold":0,"reserved":0}
+  PASS  catalog stock stays 1 after refund (no phantom sale)
+
+── C. Payment failure releases stock and emits notification ──
+  PASS  failed payment -> PAYMENT_FAILED — status=PAYMENT_FAILED failure_code=card_declined
+  PASS  inventory released after payment failure
+  PASS  catalog reflects released stock
+  PASS  PAYMENT_FAILED notification delivered once — count=1 type=PAYMENT_FAILED
+  PASS  released stock can be reserved again — status=201
+
+── D. Payment timeout -> CANCELLED -> late success -> REFUNDED ──
+  PASS  order E created PAYMENT_PENDING (PSP delayed 60s)
+  waiting for the payment timeout sweeper (up to ~25s at default PAYMENT_TIMEOUT_MS=20000)...
+  PASS  timed-out order -> CANCELLED (PAYMENT_TIMEOUT) — status=CANCELLED cancel_reason=PAYMENT_TIMEOUT
+  PASS  inventory released after timeout cancellation
+  PASS  catalog shows stock 1 after timeout cancellation
+  PASS  late success webhook accepted — status=200 body={"received":true,"duplicate":false,"ignored":false,"order_id":"ord_1d1d34c9-ad88-4bae-adac-93ba39a9cb96","order_status":"REFUNDED","action":"REFUNDED"}
+  PASS  late success after cancel -> REFUNDED with refund_id + reason — refund_id=re_e4dbf98c-c379-4090-9584-e2da81ed8671 reason=LATE_PAYMENT_AFTER_CANCEL
+  PASS  late success never emits order.confirmed.v1 — order.cancelled.v1,order.refunded.v1
+  PASS  late success does not consume stock (sold=0 available=1)
+  PASS  notifications: ORDER_CANCELLED and ORDER_REFUNDED once each — ORDER_CANCELLED,ORDER_REFUNDED
+
+── E. Concurrency: 25 users compete for 5 units, zero oversell ──
+  PASS  exactly 5 reservations accepted out of 25 — created=5 sold_out=20 5xx=0 statuses=201,409
+  PASS  remaining 20 requests get 409 SOLD_OUT (no 5xx) — sold_out=20 5xx=0
+  PASS  invariant holds: 0 <= reserved + sold <= on_hand — {"on_hand":5,"reserved":5,"sold":0,"available":0}
+  PASS  catalog converges to 0 available
+
+── F. Bonus: nearest-store fulfilment (opt-in only) ──
+  PASS  first reserve takes the requested store unit
+  PASS  sold-out store without opt-in -> 409 SOLD_OUT (default unchanged) — got 409
+  PASS  opt-in nearest-store fulfils from the other store — status=201 fulfilled_by=e2e-g2-my4xn62j
+  PASS  other store stock is reserved (available=1)
+  PASS  checkout of nearest-store reservation uses fulfilling store — status=201 store=e2e-g2-my4xn62j
+  PASS  nearest-store order confirms — status=CONFIRMED
+  PASS  fulfilling store inventory updated (sold=1 available=1)
+
+── G. Bonus: waiting room gate for flagged flash product ──
+  PASS  waiting room admits user and returns admission token — status=200 admitted=true
+  PASS  flagged product reserve without admission token -> 429 + Retry-After — status=429 code=WAITING_ROOM_REQUIRED retry-after=1
+  PASS  flagged product reserve with admission token -> 201 — status=201 code=undefined
+
+── H. Catalog health while inventory is busy (snapshot sanity) ──
+  PASS  catalog internal snapshot reachable — products=40
+  PASS  no negative projected stock in catalog
+
+Blinkut e2e: 76 passed, 0 failed
+E2E_EXIT=0

@@ -1,0 +1,26 @@
+{
+  "name": "@blinkut/tools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "init:topics": "tsx src/init-topics.ts",
+    "seed:demo": "tsx src/seed-demo.ts",
+    "smoke": "tsx src/smoke.ts",
+    "e2e": "tsx src/e2e.ts",
+    "dlq": "tsx src/dlq.ts",
+    "replay:catalog": "tsx src/replay-catalog.ts",
+    "verify:oversell": "tsx src/verify-oversell.ts",
+    "restock": "tsx src/restock.ts",
+    "nearest": "tsx src/nearest-store.ts",
+    "burst": "tsx src/burst.ts",
+    "chaos": "tsx src/chaos.ts",
+    "dlq:demo": "tsx src/dlq-demo.ts",
+    "incident:demo": "tsx src/incident-demo.ts"
+  },
+  "dependencies": {
+    "@blinkut/shared": "workspace:*",
+    "kafkajs": "^2.2.4",
+    "zod": "^3.24.1"
+  }
+}

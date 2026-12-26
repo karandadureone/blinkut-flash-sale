@@ -1,0 +1,44 @@
+$ pnpm ops:diagnose -- --at "02:55"
+
+=== Blinkut AI Ops Diagnosis ===
+Question: why did checkout errors spike at 02:55?
+Window:   2026-12-27 02:52:30 Asia/Kolkata → 2026-12-27 02:55:38 Asia/Kolkata (300s; baseline 2026-12-26T21:17:30.000Z → 2026-12-26T21:22:30.000Z)
+
+Summary: Checkout errors spiked around 2026-12-27 02:55:00 Asia/Kolkata: top cause "Payment webhooks rejected: invalid signature/timestamp" (webhook_invalid_signature) — during avg 2.2145, peak 2.2145 vs before avg 0. Checkout error rate 0.00% → 91.72% (peak 91.72%), p95 0.105s → 0.005s.
+
+ROOT CAUSE: Payment webhooks rejected: invalid signature/timestamp [webhook_invalid_signature] (confidence: high)
+Checkout is rejecting PSP webhooks during signature verification (2.215/s on average, peak 2.215/s, vs 0.000/s before). Rejected callbacks never settle orders, so payments stay PAYMENT_PENDING until the timeout sweeper cancels them and releases stock (or refunds late captures). The most likely cause is a PAYMENT_WEBHOOK_SECRET mismatch between checkout and the PSP/webhook sender, or clock skew beyond the 300s timestamp tolerance.
+
+Impact:
+  checkout_rps_before: 1.649
+  checkout_rps_during: 0.418
+  checkout_error_rate_before: 0
+  checkout_error_rate_during: 0.9172
+  checkout_error_rate_peak: 0.9172
+  checkout_5xx_rps_during: 0
+  checkout_p95_ms_before: 105.3
+  checkout_p95_ms_during: 4.7
+  checkout_p95_ms_peak: 4.8
+  checkout_4xx_5xx_breakdown: {"route":"/api/payments/webhook","status":"401","rate":1.4262}
+
+Signals (during vs before):
+  [*] webhook_invalid_signature: avg 2.2145 max 2.2145 reqps (before avg 0)
+  [*] checkout_psp_errors: avg 0.2071 max 2.0707 reqps (before avg 0)
+      checkout_p95_latency: avg 0.0047 max 0.0048 s (before avg 0.1053)
+
+Logs matching window (326):
+  [mock-psp] warn x160: webhook delivery failed; will retry
+      correlation_ids: ee43cad8-1ef5-4ba7-bbda-3f0b378f4cf7, b403a2f2-d027-4cd0-a4a6-372771e49b09, 8b76dd23-96b4-4158-b8e1-8b5839fa7345, 5ab744cd-81ab-4efa-b988-f5a4816bc038, bbe91772-22ed-4ba3-8bcb-89d340b7d3dc
+  [checkout] warn x160: payment webhook rejected: invalid signature
+      correlation_ids: ee43cad8-1ef5-4ba7-bbda-3f0b378f4cf7, b403a2f2-d027-4cd0-a4a6-372771e49b09, 8b76dd23-96b4-4158-b8e1-8b5839fa7345, 5ab744cd-81ab-4efa-b988-f5a4816bc038, bbe91772-22ed-4ba3-8bcb-89d340b7d3dc
+  [catalog] warn x3: consumer handler failed
+  [catalog] warn x2: catalog projection reset for replay
+      correlation_ids: ce888fed-5d52-4f25-8fd8-4c70dfc2fac9, 917d4956-c7c0-4fe3-b4e2-d07a248c83ac
+  [catalog] error x1: event routed to DLQ
+      correlation_ids: corr_poison_my4xdxcm
+Sample correlation IDs: ee43cad8-1ef5-4ba7-bbda-3f0b378f4cf7, b403a2f2-d027-4cd0-a4a6-372771e49b09, 8b76dd23-96b4-4158-b8e1-8b5839fa7345, 5ab744cd-81ab-4efa-b988-f5a4816bc038, bbe91772-22ed-4ba3-8bcb-89d340b7d3dc, ce888fed-5d52-4f25-8fd8-4c70dfc2fac9, 917d4956-c7c0-4fe3-b4e2-d07a248c83ac, corr_poison_my4xdxcm
+
+Suggested actions:
+  - Compare PAYMENT_WEBHOOK_SECRET on checkout and mock-psp (or the external PSP); rotate/align them and redeploy.
+  - Check host clock sync (timedatectl) — signatures older/newer than 300s are rejected.
+  - After the secret is fixed, replay undelivered PSP webhooks (mock-psp retries automatically) and inspect affected orders with get_order_trace.

@@ -1,0 +1,53 @@
+
+> blinkut-flash-sale@1.0.0 verify:oversell /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools verify:oversell "--" "--all"
+
+
+> @blinkut/tools@1.0.0 verify:oversell /home/karan/Accio-Project/tools
+> tsx src/verify-oversell.ts "--" "--all"
+
+PASS  burst-my4x6vrp/flash-my4x6vrp  on_hand=40 reserved=0 sold=40 available=0 stock_version=81 catalog_stock=0
+PASS  chaos-cat-my4xcxe8/phone-cat-my4xcxe8  on_hand=1 reserved=0 sold=1 available=0 stock_version=3 catalog_stock=0
+PASS  chaos-chk-my4xcxe8/phone-chk-my4xcxe8  on_hand=1 reserved=0 sold=1 available=0 stock_version=3 catalog_stock=0
+PASS  chaos-notif-my4xcxe8/phone-notif-my4xcxe8  on_hand=1 reserved=0 sold=1 available=0 stock_version=3 catalog_stock=0
+PASS  demo/flash-1  on_hand=2 reserved=0 sold=0 available=2 stock_version=9 catalog_stock=2
+SKIP  dlq-good-my4xdxcm/phone-good-my4xdxcm  catalog-only product (no inventory record; synthetic replay artifact)
+PASS  e2e-a-my4wwlax/phone-a-my4wwlax  on_hand=2 reserved=0 sold=1 available=1 stock_version=5 catalog_stock=1
+PASS  e2e-a-my4wzjq5/phone-a-my4wzjq5  on_hand=2 reserved=0 sold=1 available=1 stock_version=5 catalog_stock=1
+PASS  e2e-a-my4xn62j/phone-a-my4xn62j  on_hand=2 reserved=0 sold=1 available=1 stock_version=5 catalog_stock=1
+PASS  e2e-b-my4wwlax/phone-b-my4wwlax  on_hand=2 reserved=0 sold=1 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-b-my4wzjq5/phone-b-my4wzjq5  on_hand=2 reserved=0 sold=1 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-b-my4xn62j/phone-b-my4xn62j  on_hand=2 reserved=0 sold=1 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-c-my4wwlax/phone-c-my4wwlax  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-c-my4wzjq5/phone-c-my4wzjq5  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-c-my4xn62j/phone-c-my4xn62j  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-d-my4wwlax/phone-d-my4wwlax  on_hand=2 reserved=0 sold=0 available=2 stock_version=5 catalog_stock=2
+PASS  e2e-d-my4wzjq5/phone-d-my4wzjq5  on_hand=2 reserved=0 sold=0 available=2 stock_version=5 catalog_stock=2
+PASS  e2e-d-my4xn62j/phone-d-my4xn62j  on_hand=2 reserved=0 sold=0 available=2 stock_version=5 catalog_stock=2
+PASS  e2e-e-my4wwlax/phone-e-my4wwlax  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-e-my4wzjq5/phone-e-my4wzjq5  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-e-my4xn62j/phone-e-my4xn62j  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-f-my4wwlax/phone-f-my4wwlax  on_hand=5 reserved=0 sold=0 available=5 stock_version=11 catalog_stock=5
+PASS  e2e-f-my4wzjq5/phone-f-my4wzjq5  on_hand=5 reserved=0 sold=0 available=5 stock_version=11 catalog_stock=5
+PASS  e2e-f-my4xn62j/phone-f-my4xn62j  on_hand=5 reserved=0 sold=0 available=5 stock_version=11 catalog_stock=5
+PASS  e2e-g1-my4wwlax/shared-my4wwlax  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-g1-my4wzjq5/shared-my4wzjq5  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-g1-my4xn62j/shared-my4xn62j  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-g2-my4wwlax/shared-my4wwlax  on_hand=2 reserved=0 sold=1 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-g2-my4wzjq5/shared-my4wzjq5  on_hand=2 reserved=0 sold=1 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-g2-my4xn62j/shared-my4xn62j  on_hand=2 reserved=0 sold=1 available=1 stock_version=3 catalog_stock=1
+PASS  incident-fix-my4xhlf6/phone-fix-my4xhlf6  on_hand=1 reserved=0 sold=1 available=0 stock_version=3 catalog_stock=0
+PASS  incident-my4xhlf6/phone-my4xhlf6  on_hand=40 reserved=0 sold=40 available=0 stock_version=81 catalog_stock=0
+PASS  k6-catalog-my4x3cn0/product-my4x3cn0  on_hand=100 reserved=0 sold=0 available=100 stock_version=1 catalog_stock=100
+PASS  k6-catalog-my4x6uza/product-my4x6uza  on_hand=100 reserved=0 sold=0 available=100 stock_version=1 catalog_stock=100
+PASS  k6-flash-my4x2a5g/flash-my4x2a5g  on_hand=25 reserved=0 sold=25 available=0 stock_version=51 catalog_stock=0
+PASS  k6-flash-my4x4hzz/flash-my4x4hzz  on_hand=50 reserved=0 sold=50 available=0 stock_version=101 catalog_stock=0
+PASS  k6-flash-my4x5wtq/flash-my4x5wtq  on_hand=50 reserved=0 sold=50 available=0 stock_version=101 catalog_stock=0
+PASS  k6-flash-my4x9tdr/flash-my4x9tdr  on_hand=50 reserved=0 sold=39 available=11 stock_version=101 catalog_stock=11
+PASS  smoke-store-my4wwd5t/smoke-product-my4wwd5t  on_hand=3 reserved=0 sold=1 available=2 stock_version=3 catalog_stock=2
+PASS  smoke-store-my4xn3yy/smoke-product-my4xn3yy  on_hand=3 reserved=0 sold=1 available=2 stock_version=3 catalog_stock=2
+PASS  store-north-my4xnxfp/shared-demo-my4xnxfp  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  store-south-my4xnxfp/shared-demo-my4xnxfp  on_hand=3 reserved=0 sold=0 available=3 stock_version=3 catalog_stock=3
+
+Oversell verification: 42 product(s) checked, 1 skipped, 0 failed. Oversell count: 0
+OVERSELL_EXIT=0

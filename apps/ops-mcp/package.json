@@ -1,0 +1,16 @@
+{
+  "name": "@blinkut/ops-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "start:http": "OPS_MCP_TRANSPORT=http tsx src/server.ts",
+    "diagnose": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@blinkut/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^3.24.1"
+  }
+}

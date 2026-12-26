@@ -1,0 +1,39 @@
+{
+  "name": "blinkut-flash-sale",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.1",
+  "description": "Blinkut Flash Sale \u2014 zero-oversell inventory, checkout saga, event-driven read model, observability and AI ops",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "compose:up": "docker compose -f deploy/docker-compose.yml up -d --build",
+    "compose:down": "docker compose -f deploy/docker-compose.yml down",
+    "compose:logs": "docker compose -f deploy/docker-compose.yml logs -f --tail=100",
+    "smoke": "pnpm --filter @blinkut/tools smoke",
+    "e2e": "pnpm --filter @blinkut/tools e2e",
+    "init:topics": "pnpm --filter @blinkut/tools init:topics",
+    "seed:demo": "pnpm --filter @blinkut/tools seed:demo",
+    "dlq": "pnpm --filter @blinkut/tools dlq",
+    "verify:oversell": "pnpm --filter @blinkut/tools verify:oversell",
+    "ops:diagnose": "pnpm --filter @blinkut/ops-mcp diagnose",
+    "ops:mcp": "pnpm --filter @blinkut/ops-mcp start",
+    "chaos": "pnpm --filter @blinkut/tools chaos",
+    "dlq:demo": "pnpm --filter @blinkut/tools dlq:demo",
+    "replay:catalog": "pnpm --filter @blinkut/tools replay:catalog",
+    "restock": "pnpm --filter @blinkut/tools restock",
+    "nearest": "pnpm --filter @blinkut/tools nearest",
+    "burst": "pnpm --filter @blinkut/tools burst",
+    "incident:demo": "pnpm --filter @blinkut/tools incident:demo"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

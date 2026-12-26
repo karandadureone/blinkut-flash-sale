@@ -1,0 +1,335 @@
+name: blinkut
+
+x-service-base: &service-base
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  restart: unless-stopped
+  environment: &service-env
+    NODE_ENV: production
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    KAFKA_BROKERS: redpanda:9092
+    REDIS_URL: redis://redis:6379
+    JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-me}
+    INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
+    ADMISSION_SECRET: ${ADMISSION_SECRET:-dev-admission-secret-change-me}
+    PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+    EVAL_MODE: ${EVAL_MODE:-true}
+    RESERVATION_TTL_SECONDS: ${RESERVATION_TTL_SECONDS:-30}
+    PAYMENT_TIMEOUT_MS: ${PAYMENT_TIMEOUT_MS:-20000}
+    WAITING_ROOM_PRODUCTS: ${WAITING_ROOM_PRODUCTS:-demo:flash-1}
+    WAITING_ROOM_BATCH_SIZE: ${WAITING_ROOM_BATCH_SIZE:-100}
+    WAITING_ROOM_LEASE_MS: ${WAITING_ROOM_LEASE_MS:-1000}
+    WAITING_ROOM_MAX_QUEUE: ${WAITING_ROOM_MAX_QUEUE:-5000}
+    CATALOG_URL: http://catalog:3002
+    INVENTORY_URL: http://inventory:3001
+    MOCK_PSP_URL: http://mock-psp:3006
+    CHECKOUT_WEBHOOK_URL: http://checkout:3003/api/payments/webhook
+    MOCK_PSP_FAILURE_RATE: ${MOCK_PSP_FAILURE_RATE:-0.15}
+    MOCK_PSP_FORCE_OUTCOME: ${MOCK_PSP_FORCE_OUTCOME:-random}
+    MOCK_PSP_MIN_DELAY_MS: ${MOCK_PSP_MIN_DELAY_MS:-500}
+    MOCK_PSP_MAX_DELAY_MS: ${MOCK_PSP_MAX_DELAY_MS:-3000}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: blinkut
+      POSTGRES_PASSWORD: blinkut
+      POSTGRES_DB: blinkut
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-55432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U blinkut -d blinkut']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    command:
+      - postgres
+      - -c
+      - max_connections=300
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - synchronous_commit=on
+      - -c
+      - log_min_duration_statement=1000
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '512mb', '--maxmemory-policy', 'allkeys-lru']
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-56379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    restart: unless-stopped
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp
+      - '1'
+      - --memory
+      - 1G
+      - --reserve-memory
+      - 0M
+      - --node-id
+      - '0'
+      - --check=false
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://redpanda:9092,external://localhost:59092
+      - --rpc-addr
+      - 0.0.0.0:33145
+      - --advertise-rpc-addr
+      - redpanda:33145
+      - --set
+      - redpanda.auto_create_topics_enabled=false
+      - --set
+      - redpanda.log_retention_ms=604800000
+    ports:
+      - '127.0.0.1:${REDPANDA_EXTERNAL_PORT:-59092}:19092'
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ['CMD-SHELL', "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  topic-init:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ['pnpm', '--filter', '@blinkut/tools', 'init:topics']
+    restart: 'no'
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  catalog:
+    <<: *service-base
+    command: ['pnpm', '--filter', '@blinkut/catalog', 'start']
+    environment:
+      <<: *service-env
+      PORT: '3002'
+      DATABASE_URL: postgres://blinkut:blinkut@postgres:5432/catalog
+      CATALOG_CACHE_TTL_SECONDS: ${CATALOG_CACHE_TTL_SECONDS:-30}
+    ports:
+      - '127.0.0.1:${CATALOG_HOST_PORT:-53002}:3002'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+      topic-init:
+        condition: service_completed_successfully
+
+  inventory:
+    <<: *service-base
+    command: ['pnpm', '--filter', '@blinkut/inventory', 'start']
+    environment:
+      <<: *service-env
+      PORT: '3001'
+      DATABASE_URL: postgres://blinkut:blinkut@postgres:5432/inventory
+      RESERVE_USER_CAPACITY: ${RESERVE_USER_CAPACITY:-50}
+      RESERVE_USER_REFILL_PER_SEC: ${RESERVE_USER_REFILL_PER_SEC:-10}
+      RESERVE_GLOBAL_CAPACITY: ${RESERVE_GLOBAL_CAPACITY:-5000}
+      RESERVE_GLOBAL_REFILL_PER_SEC: ${RESERVE_GLOBAL_REFILL_PER_SEC:-3000}
+      BULKHEAD_MAX_CONCURRENT: ${INVENTORY_BULKHEAD_MAX_CONCURRENT:-32}
+      BULKHEAD_MAX_QUEUE: ${INVENTORY_BULKHEAD_MAX_QUEUE:-2000}
+      BULKHEAD_WAIT_TIMEOUT_MS: ${INVENTORY_BULKHEAD_WAIT_TIMEOUT_MS:-2000}
+    ports:
+      - '127.0.0.1:${INVENTORY_HOST_PORT:-53001}:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+      topic-init:
+        condition: service_completed_successfully
+
+  checkout:
+    <<: *service-base
+    command: ['pnpm', '--filter', '@blinkut/checkout', 'start']
+    environment:
+      <<: *service-env
+      PORT: '3003'
+      DATABASE_URL: postgres://blinkut:blinkut@postgres:5432/checkout
+      CHECKOUT_USER_CAPACITY: ${CHECKOUT_USER_CAPACITY:-50}
+      CHECKOUT_USER_REFILL_PER_SEC: ${CHECKOUT_USER_REFILL_PER_SEC:-10}
+      CHECKOUT_GLOBAL_CAPACITY: ${CHECKOUT_GLOBAL_CAPACITY:-5000}
+      CHECKOUT_GLOBAL_REFILL_PER_SEC: ${CHECKOUT_GLOBAL_REFILL_PER_SEC:-3000}
+      CHECKOUT_BULKHEAD_MAX_CONCURRENT: ${CHECKOUT_BULKHEAD_MAX_CONCURRENT:-128}
+      CHECKOUT_BULKHEAD_MAX_QUEUE: ${CHECKOUT_BULKHEAD_MAX_QUEUE:-2000}
+      CHECKOUT_BULKHEAD_WAIT_TIMEOUT_MS: ${CHECKOUT_BULKHEAD_WAIT_TIMEOUT_MS:-2500}
+    ports:
+      - '127.0.0.1:${CHECKOUT_HOST_PORT:-53003}:3003'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+      topic-init:
+        condition: service_completed_successfully
+
+  mock-psp:
+    <<: *service-base
+    command: ['pnpm', '--filter', '@blinkut/mock-psp', 'start']
+    environment:
+      <<: *service-env
+      PORT: '3006'
+      DATABASE_URL: postgres://blinkut:blinkut@postgres:5432/psp
+      PAYMENT_WEBHOOK_SECRET: ${MOCK_PSP_WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+    ports:
+      - '127.0.0.1:${PSP_HOST_PORT:-53006}:3006'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      checkout:
+        condition: service_started
+
+  notification:
+    <<: *service-base
+    command: ['pnpm', '--filter', '@blinkut/notification', 'start']
+    environment:
+      <<: *service-env
+      PORT: '3004'
+      DATABASE_URL: postgres://blinkut:blinkut@postgres:5432/notifications
+    ports:
+      - '127.0.0.1:${NOTIFICATION_HOST_PORT:-53004}:3004'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+      topic-init:
+        condition: service_completed_successfully
+
+  ops-mcp:
+    <<: *service-base
+    command: ['pnpm', '--filter', '@blinkut/ops-mcp', 'start:http']
+    environment:
+      <<: *service-env
+      OPS_MCP_TRANSPORT: http
+      OPS_MCP_PORT: '3010'
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      CATALOG_BASE_URL: http://catalog:3002
+      INVENTORY_BASE_URL: http://inventory:3001
+      CHECKOUT_BASE_URL: http://checkout:3003
+      MOCK_PSP_BASE_URL: http://mock-psp:3006
+      NOTIFICATION_BASE_URL: http://notification:3004
+    ports:
+      - '127.0.0.1:${OPS_MCP_HOST_PORT:-53010}:3010'
+    depends_on:
+      - prometheus
+      - loki
+
+  caddy:
+    image: caddy:2.8.4
+    restart: unless-stopped
+    environment:
+      HTTP_PORT: '8080'
+    ports:
+      - '${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-8080}:8080'
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - catalog
+      - inventory
+      - checkout
+      - notification
+      - grafana
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    ports:
+      - '127.0.0.1:${PROMETHEUS_PORT:-59090}:9090'
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  loki:
+    image: grafana/loki:3.1.1
+    restart: unless-stopped
+    command: ['-config.file=/etc/loki/loki.yml']
+    ports:
+      - '127.0.0.1:${LOKI_PORT:-53100}:3100'
+    volumes:
+      - ./observability/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  promtail:
+    image: grafana/promtail:3.1.1
+    restart: unless-stopped
+    command: ['-config.file=/etc/promtail/promtail.yml']
+    volumes:
+      - ./observability/promtail.yml:/etc/promtail/promtail.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - promtail-positions:/tmp
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:11.2.2
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-blinkut-admin}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_USERS_DEFAULT_THEME: dark
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:8080/grafana}
+      GF_SERVER_SERVE_FROM_SUB_PATH: 'true'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/blinkut.json
+    ports:
+      - '127.0.0.1:${GRAFANA_PORT:-53000}:3000'
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+
+volumes:
+  pgdata:
+  redpanda-data:
+  prometheus-data:
+  loki-data:
+  grafana-data:
+  caddy-data:
+  caddy-config:
+  promtail-positions:

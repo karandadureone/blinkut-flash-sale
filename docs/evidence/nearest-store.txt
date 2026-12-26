@@ -1,0 +1,17 @@
+
+> blinkut-flash-sale@1.0.0 nearest /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools nearest
+
+
+> @blinkut/tools@1.0.0 nearest /home/karan/Accio-Project/tools
+> tsx src/nearest-store.ts
+
+Product shared-demo-my4xnxfp: store-north-my4xnxfp stock=1, store-south-my4xnxfp stock=3
+  PASS  reserve from requested store succeeds — status=201 store=store-north-my4xnxfp
+  PASS  without opt-in: sold-out store returns 409 SOLD_OUT — status=409 code=SOLD_OUT
+  PASS  with opt-in (allow_nearest_store=true): fulfilled by the other store — status=201 fulfilled_by=store-south-my4xnxfp
+  PASS  requested store fully reserved (available=0) — {"available":0,"reserved":1}
+  PASS  fulfilling store reserved one unit (available=2) — {"available":2,"reserved":1}
+
+Nearest-store fulfilment demo: 5 passed, 0 failed
+NEAREST_EXIT=0

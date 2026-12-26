@@ -1,0 +1,18 @@
+{
+  "scenario": "catalog_read",
+  "target_rate_rps": 1000,
+  "duration": "20s",
+  "achieved_rps": 1000.1,
+  "requests": 20002,
+  "cached_hits": 20001,
+  "errors": 0,
+  "latency_ms": {
+    "avg": 3.1971815483451635,
+    "p50": 1.6308015,
+    "p95": 6.585274300000002,
+    "p99": 12.56307039000001,
+    "max": 642.968318
+  },
+  "http_req_failed_rate": 0,
+  "threshold_failed": []
+}

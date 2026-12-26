@@ -1,0 +1,40 @@
+
+> blinkut-flash-sale@1.0.0 chaos /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools chaos
+
+
+> @blinkut/tools@1.0.0 chaos /home/karan/Accio-Project/tools
+> tsx src/chaos.ts
+
+
+── 1. Catalog outage during a confirmed sale (projection catches up after restart) ──
+  PASS  catalog healthy before outage — status=200
+  ... stopping catalog container
+  PASS  catalog unreachable while stopped
+  PASS  reserve still works while catalog is down (inventory does not depend on catalog) — status=201
+  PASS  checkout accepted while catalog is down — status=201
+  PASS  order CONFIRMED during catalog outage — status=CONFIRMED
+  PASS  inventory source of truth updated (sold=1, available=0) — sold=1 available=0 v=3
+  ... starting catalog container
+  PASS  catalog projection converged after restart — stock=0 stock_version=3 inventory_version=3
+  PASS  notification emitted exactly once — count=1 types=ORDER_CONFIRMED
+
+── 2. Notification worker outage during confirmation (no lost or duplicate notifications) ──
+  ... stopping notification container
+  PASS  checkout accepted while notification worker is down — status=201
+  PASS  order CONFIRMED while notification worker is down — status=CONFIRMED
+  PASS  no notification persisted yet (worker down) — count=-1
+  ... starting notification container
+  PASS  notification delivered after worker restart — count=1 type=ORDER_CONFIRMED
+  PASS  no duplicate notifications after replay window — count=1
+
+── 3. Checkout outage mid-saga (PSP webhook delivery retries until settlement) ──
+  PASS  reservation created — status=201
+  PASS  checkout created order (payment pending) — status=201 order=PAYMENT_PENDING
+  ... stopping checkout for ~4s while PSP will try to deliver the webhook
+  PASS  order settled after checkout restart (webhook retried by PSP) — status=CONFIRMED cancel_reason=none
+  PASS  inventory: exactly 1 unit sold, 0 reserved, 0 oversell — sold=1 reserved=0 available=0
+  PASS  exactly one ORDER_CONFIRMED notification — count=1 type=ORDER_CONFIRMED
+  PASS  catalog projection converged to 0 available — stock=0 stock_version=3
+
+Blinkut chaos recovery: 19 passed, 0 failed
