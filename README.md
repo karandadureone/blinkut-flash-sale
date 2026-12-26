@@ -371,9 +371,7 @@ Everything is reproducible locally; raw outputs are in [`docs/evidence/`](docs/e
 ## Status & blockers
 
 - **Local build:** complete and green (see evidence table); all changes committed locally on `main`.
-- **GitHub:** local git repository on `main` with remote `origin =
-  git@github.com:karandadureone/blinkut-flash-sale.git`. The SSH key authenticates as `karandadureone`, but the remote
-  repository does not exist yet and the stored HTTPS credential on this machine is invalid (GitHub API returns
-  `Bad credentials`), so creating/pushing is blocked on the empty **public** repo being created (or a valid PAT).
+- **GitHub:** public repository **https://github.com/karandadureone/blinkut-flash-sale** (owner `karandadureone`,
+  `main` branch pushed).
 - **Hosting:** not started — needs a VM the user authorises (preferably Oracle Cloud Always Free; see
   [`docs/deploy.md`](docs/deploy.md)) and the alert endpoint once the project is running locally.
