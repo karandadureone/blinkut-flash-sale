@@ -18,7 +18,37 @@ The diagram lives in the [README](../README.md#architecture).
 5. **Operate it with evidence.** Structured logs with correlation IDs, RED + domain metrics, a provisioned dashboard,
    and an MCP server that answers "why did checkout errors spike at ...?".
 
-## Services
+## Cloudflare Workers deployment (live)
+
+The public deployment `https://blinkut-flash-sale.karandadureone.workers.dev` is a standalone Cloudflare Worker
+(`workers/`) on the Workers Free plan backed by one SQLite Durable Object (`BlinkutStore`, binding `STORE`). It
+implements the identical public/internal HTTP contract, event envelope, webhook HMAC verification, saga state machine
+and invariants as the Compose reference stack in a single process:
+
+- **Worker entry (`workers/src/index.ts`)** handles `fetch` and `scheduled`/alarm wakes, dispatches every request to
+  the `BlinkutStore` Durable Object, and schedules the next alarm at the earliest pending deadline (reservation
+  expiry, payment timeout, PSP webhook retry, outbox work, or the 60s telemetry push, capped at 1h).
+- **Single-writer state (`engine.ts`, `schema.ts`, modules):** SQLite tables for `stock`, `reservations`, `orders`,
+  `payment_webhook_events`, `notifications`, `payments`, `outbox`, `dlq`, `processed_events`, `sales_ledger`,
+  `request_latency_totals`, `metric_totals`, logs, idempotency, rate-limit buckets, waiting-room leases, catalog
+  snapshots/cache and circuit-breaker state. A Durable Object processes one request at a time, so the same
+  conditional stock updates and `CHECK`-equivalent invariants guarantee zero oversell.
+- **Same domain flows, embedded dependencies:** `router.ts` → inventory/catalog/checkout/notifications/mock PSP
+  modules. Checkout saga transitions still run under an in-object per-order serialization; mock PSP signs webhook
+  bodies with `whsec_aiopen_r2_test` and delivers them via an internal `fetch` to the Worker's own
+  `/api/payments/webhook` (exact raw body, 300s tolerance, multiple `v1=`). Outbox rows are applied by the catalog
+  and notification projections with inbox/version dedupe; failures retry and land in the `dlq` table.
+- **Read model:** catalog projection + version-keyed cache stored in SQLite (same `x-cache: HIT|MISS` and
+  `X-Catalog-Version` headers); replay endpoints reset and reapply `inventory.events` from the outbox.
+- **Observability:** structured JSON logs (persisted in the DO and pushed to Grafana Cloud Loki), `/metrics`
+  Prometheus exposition built from persistent counters/histograms, OTLP metrics push to Grafana Cloud. The MCP server
+  (`/mcp`) is embedded in the Worker and reads the DO's own logs, metrics and order data.
+- **Eval hooks** are gated by `EVAL_MODE` exactly as in Compose; internal endpoints require `X-Internal-Token`.
+
+The Compose architecture below remains the full reference description of the services, data model and flows; each
+service maps to a module under `workers/src/` (or the single DO for storage).
+
+## Services (Docker Compose reference)
 
 | Service | Own DB | Host port (local) | Responsibility |
 |---|---|---|---|
@@ -232,7 +262,15 @@ and its webhook may be in flight or delayed.
   `pnpm verify:alerts`; see [deploy.md](deploy.md#alerts-email).
 - **Dashboard:** `deploy/observability/grafana/dashboards/blinkut.json` (25 panels) auto-provisioned with Prometheus
   and Loki data sources; screenshot at `docs/evidence/grafana.png`.
-- **AI ops:** see [ai-ops.md](ai-ops.md).
+- **Live Worker / Grafana Cloud:** the Worker pushes OTLP metrics and Loki JSON logs incrementally every 60s
+  (`GRAFANA_TELEMETRY_INTERVAL_SECONDS=60`; manual `POST /internal/telemetry/flush`) to
+  `https://calmcrab1962.grafana.net` (Prometheus `grafanacloud-prom`, Loki `grafanacloud-logs`). Dashboard
+  `blinkut-overview` (31 panels, `deploy/observability/grafana/dashboards/blinkut-cloud.json`) and 12 Grafana alert
+  rules (`deploy/observability/grafana/cloud-alert-rules.json`) route via notification policy `blinkut-email` →
+  `karandaduretwo@gmail.com`; a test rule firing and the delivered email are recorded in
+  `docs/evidence/grafana-alerting-test.txt`. Alarm-driven telemetry auto-push and live series/logs are recorded in
+  `docs/evidence/worker-grafana-telemetry.txt`.
+- **AI ops:** see [ai-ops.md](ai-ops.md). Live Worker MCP endpoint: `https://blinkut-flash-sale.karandadureone.workers.dev/mcp`.
 
 ## Security
 
@@ -247,6 +285,10 @@ and its webhook may be in flight or delayed.
   [`deploy/.env.production.example`](../deploy/.env.production.example). Grafana uses non-default credentials in prod.
 - PostgreSQL/Redis/Redpanda/Prometheus/Loki/service ports are published on `127.0.0.1` only; the production override
   exposes just `80/443` (Caddy with automatic TLS) — use SSH tunnels for admin access.
+- **Worker:** HTTPS-only on `*.workers.dev`; the Grafana Cloud token is a Wrangler secret (`GRAFANA_INGEST_TOKEN`),
+  never committed. Internal endpoints require `X-Internal-Token`; `EVAL_MODE` gates eval hooks and mock-PSP test
+  hooks. Secrets in `workers/wrangler.toml` are dev/eval defaults matching the contract (rotate before using with
+  real data).
 
 ## ADRs
 
@@ -307,6 +349,22 @@ At 10× the current local benchmark (≈1,000 catalog RPS, ~300-user flash burst
    creation; webhooks are async. More checkout replicas + circuit breakers absorb downstream slowness, but the PSP
    becomes the external limit.
 
+### ADR-5: Live host — Cloudflare Workers Free + single SQLite Durable Object
+**Decision:** Deploy the publicly reachable service as one Cloudflare Worker (Free plan) wrapping one SQLite-backed
+Durable Object, with Grafana Cloud Free for telemetry/dashboard/email alerts; keep Docker Compose as the verified
+local reference stack.
+
+**Why:** Free, no credit card, stable `https://*.workers.dev` URL, and daily limits that reset rather than pause the
+project. One Durable Object gives serializable single-writer semantics, making the zero-oversell invariant trivial
+to preserve with the same HTTP/event/webhook contract; alarms provide timers for expiry/timeout/webhook/outbox without
+continuous polling. Grafana Cloud provides managed Prometheus/Loki and native email alerting with no card.
+
+**Consequences:** Single-writer throughput per hot product is bounded by one DO; scaling out means sharding
+inventory/orders per store/product across multiple Durable Objects and moving projections to Cloudflare Queues. CPU
+per request is capped (10ms Free), so work is I/O-bound/SQLite-bound and telemetry is batched (60s push). The Worker
+and Compose implementations are maintained separately against the same contract; Compose remains the reference for
+k6 load numbers and pod-style service boundaries.
+
 Helm/Kubernetes manifests are intentionally **not** claimed: the local tooling (`helm` absent, minikube stopped) could
-not verify them. Docker Compose is the tested deployment path; the container image and services are K8s-ready
-(stateless services except DB/Kafka/Redis, config via environment, `/healthz`, `/readyz`, `/metrics`).
+not verify them. Docker Compose is the tested reference deployment path; the container image and services are
+K8s-ready (stateless services except DB/Kafka/Redis, config via environment, `/healthz`, `/readyz`, `/metrics`).

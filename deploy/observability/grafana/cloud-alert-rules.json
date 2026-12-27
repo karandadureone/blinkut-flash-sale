@@ -1,0 +1,1070 @@
+{
+  "folderUid": "ag8kb2d13l14wd",
+  "ruleGroup": "blinkut-worker",
+  "rules": [
+    {
+      "uid": "blinkut-telemetry-missing",
+      "title": "BlinkutTelemetryMissing",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "absent_over_time(http_requests_total[15m])",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "5m",
+      "annotations": {
+        "summary": "Blinkut Worker telemetry is missing",
+        "description": "Grafana Cloud has not received http_requests_total from the Cloudflare Worker for 15 minutes. Check the Worker, its Durable Object alarm, and the GRAFANA_INGEST_TOKEN secret."
+      },
+      "labels": {
+        "severity": "critical",
+        "service": "edge"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-checkout-error-rate",
+      "title": "BlinkutCheckoutErrorRateHigh",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "(sum(rate(http_errors_total{service=\"checkout\"}[5m])) / clamp_min(sum(rate(http_requests_total{service=\"checkout\"}[5m])), 1e-9)) > 0.05 and sum(rate(http_requests_total{service=\"checkout\"}[5m])) > 0.05",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "1m",
+      "annotations": {
+        "summary": "Blinkut checkout error rate is above 5%",
+        "description": "Checkout has returned errors for more than 5% of requests for 1 minute. Call the Worker /mcp tool diagnose_checkout_spike with the spike time, inspect the Blinkut Cloud dashboard, and see docs/runbook.md#incidents."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "checkout"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-checkout-5xx",
+      "title": "BlinkutCheckout5xx",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "sum(increase(http_errors_total{service=\"checkout\",status=~\"5..\"}[5m])) > 0",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "1m",
+      "annotations": {
+        "summary": "Blinkut checkout returned 5xx responses",
+        "description": "Checkout returned HTTP 5xx responses in the last 5 minutes. Check Worker logs in Grafana Cloud, the checkout error breakdown dashboard panel, and call diagnose_checkout_spike."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "checkout"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-inventory-5xx",
+      "title": "BlinkutInventory5xx",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "sum(increase(http_errors_total{service=\"inventory\",status=~\"5..\"}[5m])) > 0",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "1m",
+      "annotations": {
+        "summary": "Blinkut inventory returned 5xx responses",
+        "description": "Inventory returned HTTP 5xx responses in the last 5 minutes. Check the Worker /readyz endpoint, Durable Object SQLite state, and inventory error logs in Loki."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "inventory"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-webhook-invalid-signature",
+      "title": "BlinkutWebhookInvalidSignature",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "sum(rate(webhook_events_total{service=\"checkout\",result=\"invalid_signature\"}[5m])) > 0",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "30s",
+      "annotations": {
+        "summary": "Blinkut payment webhooks are being rejected: invalid signature",
+        "description": "Checkout is rejecting PSP webhooks due to invalid signature/timestamp. Compare PAYMENT_WEBHOOK_SECRET with MOCK_PSP_WEBHOOK_SECRET (or the external PSP) and check clock skew against the 300s tolerance. Affected orders stay PAYMENT_PENDING until timeout/reconciliation."
+      },
+      "labels": {
+        "severity": "critical",
+        "service": "checkout"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-webhook-dependency-errors",
+      "title": "BlinkutWebhookDependencyErrors",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "sum(rate(webhook_events_total{service=\"checkout\",result=\"error\"}[5m])) > 0.01",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "1m",
+      "annotations": {
+        "summary": "Blinkut webhook settlement is failing on dependencies",
+        "description": "Checkout webhook handling is failing while confirming/releasing orders. Check Worker health, saga_errors_total reasons, and mock-psp delivery logs; the PSP retries automatically."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "checkout"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-psp-webhook-retries",
+      "title": "BlinkutPspWebhookRetries",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "sum(rate(psp_webhook_deliveries_total{service=\"mock-psp\",result=~\"retry|error\"}[5m])) > 0.02",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "1m",
+      "annotations": {
+        "summary": "Blinkut mock-psp webhook deliveries are retrying",
+        "description": "The payment provider simulator is retrying/failing webhook deliveries. Check checkout webhook responses; if rejections are 401 see BlinkutWebhookInvalidSignature."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "mock-psp"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-reserve-p95-high",
+      "title": "BlinkutReserveP95High",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{service=\"inventory\",route=\"/api/cart/reserve\"}[5m]))) > 1.5",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "2m",
+      "annotations": {
+        "summary": "Blinkut reserve p95 latency is above 1.5s",
+        "description": "95th percentile latency of POST /api/cart/reserve is above 1.5s. Check Durable Object request queueing, rate limit shedding, and waiting-room logs in Grafana Cloud."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "inventory"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-rate-limit-shedding",
+      "title": "BlinkutRateLimitShedding",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "sum by (service, reason) (rate(rate_limited_total[5m])) > 0.5",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "2m",
+      "annotations": {
+        "summary": "Blinkut is shedding load ({{ $labels.service }}: {{ $labels.reason }})",
+        "description": "{{ $labels.service }} is rejecting {{ $value }} requests/sec via rate limiting, waiting room, or bulkhead ({{ $labels.reason }}). Confirm this is an expected flash-sale spike before raising limits."
+      },
+      "labels": {
+        "severity": "warning"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-outbox-backlog",
+      "title": "BlinkutOutboxBacklog",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "outbox_unpublished > 50",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "2m",
+      "annotations": {
+        "summary": "Blinkut outbox has a backlog",
+        "description": "{{ $labels.service }} has {{ $value }} unpublished outbox rows (threshold 50) for 2 minutes. Check the Worker outbox projection and alarm sweeper logs."
+      },
+      "labels": {
+        "severity": "warning"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-outbox-lag",
+      "title": "BlinkutOutboxLag",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "outbox_lag_seconds > 30",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "2m",
+      "annotations": {
+        "summary": "Blinkut outbox lag is above 30s",
+        "description": "The oldest unpublished {{ $labels.service }} outbox row is {{ $value }}s old. Catalog/notification projections are delayed; check the Worker alarm sweeper."
+      },
+      "labels": {
+        "severity": "warning"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    },
+    {
+      "uid": "blinkut-dlq-growth",
+      "title": "BlinkutDlqGrowth",
+      "ruleGroup": "blinkut-worker",
+      "folderUID": "ag8kb2d13l14wd",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "queryType": "prometheus",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "grafanacloud-prom"
+            },
+            "expr": "sum by (service, topic) (increase(dlq_events_total{service=~\"catalog|notification\"}[5m])) > 0",
+            "instant": true,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200,
+            "range": false,
+            "refId": "A"
+          }
+        },
+        {
+          "refId": "B",
+          "queryType": "reduce",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "A",
+            "reducer": "last",
+            "refId": "B",
+            "type": "reduce"
+          }
+        },
+        {
+          "refId": "C",
+          "queryType": "threshold",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "expression": "B",
+            "refId": "C",
+            "type": "threshold",
+            "conditions": [
+              {
+                "evaluator": {
+                  "params": [
+                    0
+                  ],
+                  "type": "gt"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "for": "1m",
+      "annotations": {
+        "summary": "Blinkut dead-letter events received ({{ $labels.topic }})",
+        "description": "{{ $labels.service }} routed {{ $value }} event(s) to {{ $labels.topic }} in the last 5 minutes. Inspect logs and the DLQ table in the Durable Object."
+      },
+      "labels": {
+        "severity": "warning"
+      },
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "isPaused": false
+    }
+  ]
+}

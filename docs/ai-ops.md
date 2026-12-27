@@ -1,7 +1,9 @@
 # AI Ops (MCP Server + CLI)
 
-`apps/ops-mcp` is an [MCP](https://modelcontextprotocol.io) server that lets an AI assistant (or an on-call engineer
-via CLI) investigate Blinkut using live Prometheus metrics, Loki logs, and service APIs. It is **read-only**.
+**Live endpoint:** `POST https://blinkut-flash-sale.karandadureone.workers.dev/mcp` — the MCP server is embedded in
+the Cloudflare Worker (`workers/src/ops.ts`) and reads the Durable Object's own logs, metrics, orders and service
+health. The exact same five tools and JSON-RPC protocol are exposed by the standalone `apps/ops-mcp` service in the
+Docker Compose reference stack (over Streamable HTTP on `:53010/mcp` and stdio). The server is **read-only**.
 
 ## Tools
 
@@ -23,7 +25,9 @@ like `-15m`, or nothing (defaults to the last 15 minutes; diagnosis defaults to 
 2. **Signals compared during vs baseline:** webhook signature rejections, checkout webhook dependency errors, checkout
    5xx, checkout 429 shedding, PSP webhook delivery errors, inventory 5xx, inventory 429 (rate limit / waiting room /
    bulkhead), checkout DB pool waiters, outbox lag, DLQ growth, checkout p95 latency, plus checkout error-rate and
-   throughput/status/route breakdowns.
+   throughput/status/route breakdowns. In the live Worker these series and logs are read from the Durable Object's
+   SQLite metrics/log tables (`metric_totals`, `request_latency_totals`, `requests`, `logs`, `dlq`); in Compose they
+   are queried from Prometheus and Loki.
 3. **Ranking:** each signal gets an elevation score (ratio/absolute change vs baseline); the top elevated signal (or the
    error-rate route breakdown if none stands out) determines the root cause key with high/medium/low confidence.
 4. **Logs:** Loki is queried for `level=warn|error` in the window, grouped by service + normalized message, with sample
@@ -70,9 +74,47 @@ Full outputs: [`docs/evidence/ai-ops-diagnosis.txt`](evidence/ai-ops-diagnosis.t
 [`docs/evidence/incident-diagnosis-run.txt`](evidence/incident-diagnosis-run.txt). After restoring the shared secret the
 demo confirms a new order confirms and the `invalid_signature` rate drains to zero.
 
+### Worked example (live public Worker)
+
+`pnpm worker:mcp` (with `PUBLIC_BASE_URL=https://blinkut-flash-sale.karandadureone.workers.dev`) places a real order,
+then sends 40 webhooks signed with an invalid signature to `/api/payments/webhook` and asks the public MCP endpoint
+why checkout errors spiked:
+
+```
+$ pnpm worker:mcp
+Created order ord_8cbf28f5-c529-449a-9487-91ce4edc224d (payment pay_cdde0a69-20c4-41a8-afad-2a41664c7421)
+  PASS  induced invalid-signature webhook burst is rejected with 401 — 401=40/40
+  PASS  MCP initialize returns server info — server=blinkut-ops-mcp protocol=2025-03-26
+  PASS  MCP exposes all five ops tools — diagnose_checkout_spike, get_order_trace, query_metrics, search_logs, service_health
+  PASS  diagnosis identifies invalid webhook signature as root cause (confidence high) — root_cause=webhook_invalid_signature confidence=high
+  PASS  log evidence groups the rejected webhook warnings — [checkout] payment webhook rejected: invalid signature (x40)
+  ...
+ROOT CAUSE: Payment webhooks rejected: invalid signature/timestamp [webhook_invalid_signature]
+Blinkut Worker MCP incident diagnosis: 12 passed, 0 failed
+```
+
+Full evidence: [`docs/evidence/worker-mcp-diagnosis.txt`](evidence/worker-mcp-diagnosis.txt) and
+[`docs/evidence/worker-mcp-diagnosis.json`](evidence/worker-mcp-diagnosis.json). Note: because the DLQ signal is a
+5-minute rolling increase, run `pnpm worker:mcp` after any DLQ test or wait 5 minutes so unrelated DLQ records are not
+in the diagnosis window.
+
 ## Transports
 
-### 1. HTTP (Streamable HTTP, stateless) — used by Compose
+### 1. Live Worker HTTP endpoint (embedded)
+
+`POST https://blinkut-flash-sale.karandadureone.workers.dev/mcp` accepts the same stateless JSON-RPC calls as below
+with `content-type: application/json`. It is implemented inside the Worker/Durable Object, so metrics/logs/traces are
+local to the deployment (no extra URLs or Prometheus/Loki credentials needed). Example:
+
+```bash
+MCP=https://blinkut-flash-sale.karandadureone.workers.dev/mcp
+curl -sS -X POST "$MCP" -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1.0"}}}'
+curl -sS -X POST "$MCP" -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"diagnose_checkout_spike","arguments":{"window_seconds":120,"include_logs":true}}}'
+```
+
+### 2. HTTP (Streamable HTTP, stateless) — Compose reference
 
 In the local stack, `ops-mcp` serves `POST http://localhost:53010/mcp` (container port 3010). It is bound to
 `127.0.0.1` on the host and has **no authentication**, so keep it on loopback or put it behind an authenticated
@@ -96,7 +138,7 @@ curl -sS -X POST "$MCP" -H 'content-type: application/json' -H 'accept: applicat
 
 Any MCP client that supports Streamable HTTP can point at that URL (with `Accept: application/json, text/event-stream`).
 
-### 2. stdio — for local MCP clients (Claude Desktop, MCP-capable editors/agents)
+### 3. stdio — for local MCP clients (Claude Desktop, MCP-capable editors/agents)
 
 `pnpm ops:mcp` (or `OPS_MCP_TRANSPORT=stdio tsx apps/ops-mcp/src/server.ts` from the repo root) speaks MCP over stdio.
 Example generic client configuration:
@@ -150,8 +192,9 @@ In Compose these point at internal hostnames.
 
 ## Notes & limits
 
-- Diagnosis depends on Prometheus scrape/rate windows; wait ~1–2 scrapes (5s each) after an incident before asking.
-  If the spike is outside the window, adjust `--at` or `--window`.
+- Diagnosis depends on recent metric/log samples: wait a few seconds after an incident before asking. In Compose it
+  depends on Prometheus scrape windows (~1–2 scrapes, 5s each); the Worker evaluates its own persisted series
+  immediately. If the spike is outside the window, adjust `--at` or `--window`.
 - The `checkout_error_rate` includes 4xx (e.g. webhook 401) and 5xx; the report shows the status/route breakdown so it
   is clear what drove the spike.
 - The server never mutates state; remediation is left to the operator (or an agent acting with separate credentials).

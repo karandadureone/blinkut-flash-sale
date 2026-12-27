@@ -1,0 +1,11 @@
+Blinkut smoke test against https://blinkut-flash-sale.karandadureone.workers.dev
+Seeded smoke-store-my66fk6t/smoke-product-my66fk6t stock=3 stock_version=1 catalog_synced=true
+Catalog OK (x-cache=MISS, stock=3)
+Attempt 1: reservation=res_f890da2d-a668-41c8-8f5c-243d0d0e7b00 order=ord_9b5fe07f-57e7-4084-8b6a-69535995a989 status=PAYMENT_PENDING payment=pay_176551cf-9eac-4b46-aa18-dc1f6463a099 (PENDING)
+  -> order ord_9b5fe07f-57e7-4084-8b6a-69535995a989 settled as PAYMENT_FAILED
+  -> simulated payment did not succeed; retrying with a fresh reservation
+Attempt 2: reservation=res_bad882b3-ea05-478a-aec9-df758eac2f5f order=ord_6daa33da-b2b9-4ebb-894f-e503c1b59831 status=PAYMENT_PENDING payment=pay_77fb411e-febd-4fd4-b35d-55eff64c865e (PENDING)
+  -> order ord_6daa33da-b2b9-4ebb-894f-e503c1b59831 settled as CONFIRMED
+Notifications=1, inventory state: on_hand=3 reserved=0 sold=1 available=2
+
+SMOKE PASS — order ord_6daa33da-b2b9-4ebb-894f-e503c1b59831 CONFIRMED, catalog synced, notification delivered once.

@@ -1,0 +1,30 @@
+
+> blinkut-flash-sale@1.0.0 worker:mcp /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools worker:mcp "--" "--save" "/home/karan/Accio-Project/docs/evidence/worker-mcp-diagnosis.json"
+
+
+> @blinkut/tools@1.0.0 worker:mcp /home/karan/Accio-Project/tools
+> tsx src/worker-mcp-incident.ts "--" "--save" "/home/karan/Accio-Project/docs/evidence/worker-mcp-diagnosis.json"
+
+Target: https://blinkut-flash-sale.karandadureone.workers.dev
+Created order ord_8cbf28f5-c529-449a-9487-91ce4edc224d (payment pay_cdde0a69-20c4-41a8-afad-2a41664c7421)
+  PASS  induced invalid-signature webhook burst is rejected with 401 — 401=40/40
+  PASS  MCP initialize returns server info — server=blinkut-ops-mcp protocol=2025-03-26
+  PASS  MCP exposes all five ops tools — diagnose_checkout_spike, get_order_trace, query_metrics, search_logs, service_health
+  PASS  diagnosis identifies invalid webhook signature as root cause (confidence high) — root_cause=webhook_invalid_signature confidence=high
+  PASS  diagnosis explains the PAYMENT_WEBHOOK_SECRET mismatch / clock skew — Checkout is rejecting PSP webhooks during signature verification (0.153/s on average, peak 0.667/s, vs 0.000/s before). Rejected callbacks n
+  PASS  log evidence groups the rejected webhook warnings — [checkout] payment webhook rejected: invalid signature (x40)
+  PASS  diagnosis ranks webhook_invalid_signature as the top elevated signal — top=webhook_invalid_signature during_max=0.6667
+  PASS  impact breakdown shows 401 responses on /api/payments/webhook — [{"route":"/api/payments/webhook","status":"401","rate":0.678}]
+
+Question: why did checkout errors spike at 2026-12-27T19:02:06.987Z?
+Summary:  Checkout errors spiked around 2026-12-28 00:32:06 Asia/Kolkata: top cause "Payment webhooks rejected: invalid signature/timestamp" (webhook_invalid_signature) — during avg 0.1533, peak 0.6667 vs before avg 0. Checkout error rate 0.00% → 36.66% (peak 97.56%), p95 0.000s → 0.000s.
+ROOT CAUSE: Payment webhooks rejected: invalid signature/timestamp [webhook_invalid_signature]
+Sample:   corr_f0130aa2-f64d-4d9d-a971-a13da7322376, corr_225f2f0f-367d-4a21-818a-1f5849c63212, corr_1e5a476a-578c-4329-9427-80d5953e524a
+Saved full diagnosis JSON to /home/karan/Accio-Project/docs/evidence/worker-mcp-diagnosis.json
+  PASS  search_logs finds the invalid-signature warnings — count=5
+  PASS  query_metrics reports a non-zero invalid-signature rate — max=0.13333333333333333
+  PASS  get_order_trace returns the order and correlated logs — found=true logs=5
+  PASS  service_health reports all Worker services healthy — overall=healthy services=6
+
+Blinkut Worker MCP incident diagnosis: 12 passed, 0 failed

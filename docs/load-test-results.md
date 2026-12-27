@@ -1,14 +1,51 @@
-# Load Test Results (local)
+# Load Test Results (local reference + public Cloudflare Worker)
 
-All numbers below were measured on **27 Dec 2026 (IST)** against the full Docker Compose stack on a single Linux
+The k6 benchmarks below were measured on **27 Dec 2026 (IST)** against the full Docker Compose stack on a single Linux
 machine (Node v22.14.0 host, 22 GiB RAM, NVMe disk, Docker Compose v5.8.1). The stack ran 14 containers at the time
 of the load tests (5 services, Postgres 16, Redis 7, Redpanda, Prometheus, Loki, Promtail, Grafana, Caddy, ops-mcp) on
 one host; Alertmanager was added afterwards for email alerts and is not in the request path. Traffic went through
-Caddy on `http://localhost:8080`. These are **local** results; a deployed-URL rerun is pending VM provisioning.
+Caddy on `http://localhost:8080`.
+
+The live public Cloudflare Worker at **https://blinkut-flash-sale.karandadureone.workers.dev** was verified with the
+same contract smoke/E2E suites plus a 100-user concurrent burst, zero-oversell verifier, nearest-store demo, catalog
+replay, DLQ/replay demo and MCP incident diagnosis — results in the public Worker section below. The heavy k6 runs
+(1,000 RPS catalog read, 300-VU flash sale) were not repeated against the Worker because of Workers Free daily limits
+and single-Durable-Object throughput; they remain reference-stack evidence.
 
 Raw evidence is in [`docs/evidence/`](evidence/).
 
-## Summary
+## Public Cloudflare Worker (live, Free plan)
+
+Measured on 27 Dec 2026 (UTC) against `https://blinkut-flash-sale.karandadureone.workers.dev` (one Worker + one
+SQLite Durable Object, embedded mock PSP, Workers Free plan; no credit card).
+
+| Test | Load | Result | Evidence |
+|---|---|---|---|
+| Smoke (`pnpm smoke`) | same contract walkthrough | PASS — order CONFIRMED, catalog synced, notification delivered once | `worker-smoke.txt` |
+| E2E (`pnpm e2e`) | full contract + concurrency suite | **76 passed, 0 failed** | `worker-e2e.txt` |
+| Concurrent flash burst (`pnpm burst`) | 100 users, 10 stock, checkout for winners | 10 `201` + 90 `409 SOLD_OUT`; **oversell 0**; 10/10 checkout `201`; 9 CONFIRMED / 1 PAYMENT_FAILED; 0 unsettled; 9/9 notifications; reserve 44.4 RPS over 2.252 s | `worker-burst.json`, `worker-burst.txt` |
+| Zero-oversell verification (`pnpm verify:oversell -- --all`) | all products in DO | **18 checked, 0 skipped, 0 failed, oversell 0** | `worker-oversell-verify.txt` |
+| Nearest-store fulfilment (`pnpm nearest`) | two stores sharing a product | **5/5 PASS** | `worker-nearest-store.txt` |
+| Catalog replay (`pnpm worker:replay`) | `POST /internal/replay/reset` + apply every outbox event | **78 events replayed, 0 errors, snapshot byte-identical** (5/5 checks) | `worker-replay.txt` |
+| DLQ + replay (`pnpm worker:dlq`) | poison outbox event + seeded valid DLQ record | **11/11 PASS** — poison → DLQ with error, `dlq_events_total` increments, poison replay `422 DLQ_REPLAY_FAILED`, valid replay `processed`, re-replay `duplicate`, records retained | `worker-dlq.txt` |
+| MCP incident diagnosis (`pnpm worker:mcp`) | 40 invalid-signature webhooks on a real order | **12/12 PASS** — root cause `webhook_invalid_signature` (high confidence), all 5 MCP tools work | `worker-mcp-diagnosis.txt`, `worker-mcp-diagnosis.json` |
+| Grafana Cloud alerting | temporary firing test rule | rule fired → policy `blinkut-email` → email received at `karandaduretwo@gmail.com` | `grafana-alerting-test.txt` |
+
+Worker burst details (from `worker-burst.json`):
+
+| Phase | Result |
+|---|---|
+| Browse | 100/100 `200` (99 cache HIT, 1 MISS); avg 1030.2 ms, p50 914.2 ms, p95 1721 ms |
+| Reserve | **10 `201`**, **90 `409 SOLD_OUT`**, 0 errors; 2.252 s for 100 requests (44.4 RPS); avg 630 ms, p50 549.5 ms, p95 1007.5 ms, max 2237.8 ms |
+| Checkout | 10/10 `201`; avg 417.3 ms, p95 563.4 ms |
+| Settlement | **9 CONFIRMED**, 1 PAYMENT_FAILED (PSP random failure rate), 0 unsettled; 9 confirmed orders each had exactly one notification |
+| Inventory | after reserve `on_hand=10 reserved=10 sold=0 available=0`; final `on_hand=10 reserved=0 sold=9 available=1 stock_version=21`; **oversell 0** |
+| Checks | `zero_oversell`, `accepted_equals_stock`, `zero_5xx_reserve`, `no_unsettled_orders`, `notifications_complete` all true |
+
+Digital (Cloudflare) latency includes client → edge network round-trips from the test host and DO single-writer
+serialization; status correctness and invariants match the local reference.
+
+## Local reference Summary
 
 | Test | Load | Result | Primary evidence |
 |---|---|---|---|
@@ -142,8 +179,13 @@ the tool; single-product checks on k6 flash-sale product passed with oversell 0.
 
 ## Limitations & next measurements
 
-- Single-host, single-Postgres local run; network latency to a real VM/client is not represented.
-- Flash sale load used one iteration per VU (300 requests) rather than a sustained high-RPS hot-product stream; the
-  `429` and waiting-room paths were exercised functionally in e2e rather than in k6.
-- Deployed-URL rerun (smoke + catalog-read + flash-sale) should be appended after the VM is provisioned; expect VM
-  CPU/network to be the main difference.
+- The k6 benchmarks are single-host, single-Postgres local runs; network latency to a remote client is not represented.
+  The public Worker supports the full contract but runs on Workers Free (100k requests/day, 10 ms CPU/req) and a single
+  Durable Object, so the 1,000-RPS k6 benchmark is not applicable there without sharding/paid capacity.
+- Worker burst used 100 users / 10 stock (10 winners) to stay well within free daily limits; a 300-user burst was run
+  against the local Compose reference (40 stock) with the same zero-oversell invariants. `429` and waiting-room paths
+  were exercised functionally in e2e for both implementations rather than in k6.
+- Worker browse latency (~1 s avg) reflects the test host's network path to Cloudflare and DO cold/warm behavior; no
+  CDN/caching layer sits in front of the Worker for authenticated API calls.
+- For a production scale-out, re-run k6 against a multi-DO/sharded deployment and track Cloudflare analytics + Grafana
+  Cloud panels over a longer soak.

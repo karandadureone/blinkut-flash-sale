@@ -1,0 +1,43 @@
+Grafana Cloud telemetry verification — 2026-12-27T19:03:16Z
+Worker: https://blinkut-flash-sale.karandadureone.workers.dev
+Stack:  https://calmcrab1962.grafana.net
+
+Dashboard:
+  uid=blinkut-overview | title=Blinkut Flash Sale — Cloud Worker RED, Saga & Ops | panels=31
+
+Alert rules (folder Blinkut, group blinkut-worker):
+  count=12 interval=1m
+  - BlinkutCheckout5xx
+  - BlinkutCheckoutErrorRateHigh
+  - BlinkutDlqGrowth
+  - BlinkutInventory5xx
+  - BlinkutOutboxBacklog
+  - BlinkutOutboxLag
+  - BlinkutPspWebhookRetries
+  - BlinkutRateLimitShedding
+  - BlinkutReserveP95High
+  - BlinkutTelemetryMissing
+  - BlinkutWebhookDependencyErrors
+  - BlinkutWebhookInvalidSignature
+
+Prometheus (grafanacloud-prom) http_requests_total series:
+  series=40
+  catalog:/api/stores/:storeId/products = 760
+  catalog:/api/stores/:storeId/products = 1
+  catalog:/api/stores/:storeId/restock-suggestions = 1
+  catalog:/internal/replay/apply = 78
+  catalog:/internal/replay/reset = 1
+  catalog:/internal/snapshot = 29
+  checkout:/api/checkout = 5
+  checkout:/api/checkout = 20
+
+Loki (grafanacloud-logs) latest {job="blinkut-worker"} log:
+  streams=1
+  labels=[('detected_level', 'info'), ('env', 'production'), ('job', 'blinkut-worker'), ('level', 'info'), ('service', 'checkout'), ('service_name', 'checkout')]
+  sample={"timestamp":"2026-12-27T19:02:23.437Z","service":"checkout","level":"info","msg":"request completed","correlation_id":"corr_f0130aa2-f64d-4d9d-a971-a13da7322376","route":"/api/payments/webhook","status":401,"method":"PO
+
+Alarm-driven auto telemetry push verification:
+  probe: GET /api/notifications with x-correlation-id=corr-telemetry-autopush2-1798397572 at 2026-12-27T18:52:52Z (HTTP 401)
+  no manual /internal/telemetry/flush was called for this probe; DO alarm pushed logs/metrics within 60s.
+  Loki streams matching probe correlation id: 1
+  sample={"timestamp":"2026-12-27T18:52:52.703Z","service":"notification","level":"info","msg":"request completed","correlation_id":"corr-telemetry-autopush2-1798397572","route":"/api/notifications","status":4

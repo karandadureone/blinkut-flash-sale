@@ -1,0 +1,22 @@
+
+> blinkut-flash-sale@1.0.0 worker:dlq /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools worker:dlq
+
+
+> @blinkut/tools@1.0.0 worker:dlq /home/karan/Accio-Project/tools
+> tsx src/worker-dlq.ts
+
+Target: https://blinkut-flash-sale.karandadureone.workers.dev
+  PASS  poison event accepted into the outbox test hook — HTTP 200 event=evt_poison_my67kydh
+  PASS  poison event routed to inventory.events.dlq with consumer metadata and error — dlq_id=3 attempts=1 error=[ { "code": "too_small", "minimum": 1, "type": "number", "inclusive": true, "exact": false, "message
+  PASS  dlq_events_total counter increments for the routed poison event — 1 -> 2
+  PASS  DLQ list count grows by the routed record — 2 -> 3
+  PASS  poison DLQ record cannot be replayed (422 DLQ_REPLAY_FAILED) — HTTP 422
+  PASS  valid DLQ record seeded for replay — dlq_id=4 event=evt_good_my67kydh
+  PASS  valid event is not yet projected (sitting in DLQ)
+  PASS  DLQ replay applies the valid event to the catalog projection — HTTP 200 result=processed
+  PASS  replayed projection has stock=7, stock_version=1, name=Replayed Phone — stock=7 stock_version=1 name=Replayed Phone
+  PASS  DLQ records retained for audit after replay (originals not deleted) — dlq_count=4
+  PASS  replaying the same DLQ record again is idempotent (consumer inbox dedupe) — result=duplicate stock=7 version=1
+
+Blinkut Worker DLQ + replay demo: 11 passed, 0 failed

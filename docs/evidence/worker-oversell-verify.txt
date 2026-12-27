@@ -1,0 +1,20 @@
+PASS  burst-my66hsi5/flash-my66hsi5  on_hand=10 reserved=0 sold=0 available=10 stock_version=1 catalog_stock=10
+PASS  burst-my66j3kq/flash-my66j3kq  on_hand=10 reserved=0 sold=0 available=10 stock_version=1 catalog_stock=10
+PASS  burst-my66l38c/flash-my66l38c  on_hand=10 reserved=0 sold=9 available=1 stock_version=21 catalog_stock=1
+PASS  dbg-my66iq3n/dbgp-my66iq3n  on_hand=100 reserved=0 sold=0 available=100 stock_version=1 catalog_stock=100
+PASS  dbg2-my66jlxw/dbg2p-my66jlxw  on_hand=10 reserved=0 sold=0 available=10 stock_version=1 catalog_stock=10
+PASS  dbg3-my66k556/dbg3p-my66k556  on_hand=10 reserved=0 sold=0 available=10 stock_version=1 catalog_stock=10
+PASS  dbg3-my66kf4g/dbg3p-my66kf4g  on_hand=10 reserved=0 sold=0 available=10 stock_version=1 catalog_stock=10
+PASS  dbg3-my66kift/dbg3p-my66kift  on_hand=10 reserved=0 sold=0 available=10 stock_version=1 catalog_stock=10
+PASS  demo/flash-1  on_hand=2 reserved=0 sold=0 available=2 stock_version=3 catalog_stock=2
+PASS  e2e-a-my66fwau/phone-a-my66fwau  on_hand=2 reserved=0 sold=1 available=1 stock_version=5 catalog_stock=1
+PASS  e2e-b-my66fwau/phone-b-my66fwau  on_hand=2 reserved=0 sold=1 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-c-my66fwau/phone-c-my66fwau  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-d-my66fwau/phone-d-my66fwau  on_hand=2 reserved=0 sold=0 available=2 stock_version=5 catalog_stock=2
+PASS  e2e-e-my66fwau/phone-e-my66fwau  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-f-my66fwau/phone-f-my66fwau  on_hand=5 reserved=0 sold=0 available=5 stock_version=11 catalog_stock=5
+PASS  e2e-g1-my66fwau/shared-my66fwau  on_hand=1 reserved=0 sold=0 available=1 stock_version=3 catalog_stock=1
+PASS  e2e-g2-my66fwau/shared-my66fwau  on_hand=2 reserved=0 sold=1 available=1 stock_version=3 catalog_stock=1
+PASS  smoke-store-my66fk6t/smoke-product-my66fk6t  on_hand=3 reserved=0 sold=1 available=2 stock_version=5 catalog_stock=2
+
+Oversell verification: 18 product(s) checked, 0 skipped, 0 failed. Oversell count: 0

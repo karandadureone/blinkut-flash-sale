@@ -1,13 +1,147 @@
 # Deployment
 
-The tested deployment is Docker Compose on a single always-on Linux VM, with Caddy terminating HTTPS on 80/443.
-Everything runs with `restart: unless-stopped` and is managed by a systemd unit so it comes back after reboot.
+**Live production deployment:** Cloudflare Workers Free + Grafana Cloud Free at
+**https://blinkut-flash-sale.karandadureone.workers.dev** (no credit card anywhere; stable HTTPS through 31 Jan 2027).
+The Docker Compose-on-a-VM procedure further down is the verified local/reference implementation and remains a
+fallback; both implement the same API contract.
 
-> **Current status:** local build and verification are complete; the public VM has **not** been provisioned yet
-> (requires the user's cloud account/VM credentials and approval of any spend). This document is the exact procedure
-> to go live once a VM is available. Helm/Kubernetes is **not** included/unverified.
+## Live deployment: Cloudflare Workers Free
 
-## Cost options through 31 Jan 2027
+| Endpoint | URL / value |
+|---|---|
+| Public API | `https://blinkut-flash-sale.karandadureone.workers.dev` (`/healthz`, `/readyz`, `/api/*`, `/metrics`) |
+| AI ops MCP | `https://blinkut-flash-sale.karandadureone.workers.dev/mcp` |
+| Internal API | same origin `/internal/*`, requires `X-Internal-Token` (default `dev-internal-token-change-me` in eval) |
+| Cloudflare account | `karandadureone@gmail.com`, account ID `29ca47497793765e65a700141cef5996`, workers.dev subdomain `karandadureone` |
+| Grafana Cloud | `https://calmcrab1962.grafana.net` (org `calmcrab1962`, stack `1980581`) |
+| Dashboard | `https://calmcrab1962.grafana.net/d/blinkut-overview` |
+| Alerts email | Grafana contact point `blinkut-email` → `karandaduretwo@gmail.com` |
+
+### Why Cloudflare Workers
+
+Oracle Cloud rejected the available debit card, and DigitalOcean/Hetzner/Azure/Vercel all require a card or payment;
+the user has no usable card-required option. Cloudflare Workers Free needs only an email signup, exposes HTTPS on a
+free `*.workers.dev` hostname, and its daily limits reset daily instead of pausing the project. Grafana Cloud Free also
+requires no card.
+
+### Architecture
+
+- `workers/src/index.ts` is the Worker entry and alarm handler; all requests are dispatched to one SQLite-backed
+  Durable Object `BlinkutStore` (binding `STORE`, class migration `new_sqlite_classes = ["BlinkutStore"]`) in
+  `workers/src/engine.ts`/`schema.ts`. It holds stock/reservations, orders, webhooks, notifications, mock PSP,
+  idempotency, catalog projection/cache, rate-limit buckets, circuit breakers, logs, metrics, outbox and DLQ.
+- Domain modules mirror the Compose services with the same HTTP contract: `router.ts` (public + `/internal/*`),
+  `inventory.ts`, `catalog.ts`, `checkout.ts`, `notifications.ts`, `psp.ts`, `ops.ts` (embedded MCP + `/metrics`),
+  `dlq.ts`, `events.ts`, `telemetry.ts`, `repo.ts`, `util.ts`.
+- Single-writer Durable Object transactions provide serializable inventory updates (zero oversell). Outbox rows are
+  drained synchronously/through the alarm; the embedded mock PSP delivers signed webhooks through an internal fetch
+  against the Worker's own `/api/payments/webhook` (raw body signed with `whsec_aiopen_r2_test`, 300s tolerance).
+- Durable Object alarms wake at the earliest pending deadline (reservation expiry, payment timeout, PSP webhook retry,
+  outbox flush, telemetry push; capped at 1h) — no continuous polling.
+- Eval/mock-PSP test hooks (`POST /api/eval/setup`, `/internal/test/config`, `POST /internal/eval/*`) are gated by
+  `EVAL_MODE=true` in `workers/wrangler.toml`.
+
+### Deploy / update
+
+Wrangler 4 requires Node >= 22.19; tested with Node 23.11.0.
+
+```bash
+export PATH=/home/karan/.nvm/versions/node/v23.11.0/bin:$PATH
+cd workers
+npx wrangler whoami            # account karandadureone@gmail.com
+npx wrangler deploy            # builds + deploys Worker from wrangler.toml
+```
+
+The Grafana Cloud ingestion token is stored as a Wrangler secret (never in git):
+
+```bash
+cd workers
+npx wrangler secret put GRAFANA_INGEST_TOKEN
+```
+
+Rollback: `npx wrangler deployments list`, then `npx wrangler rollback <deployment-id>` (or redeploy the previous
+git commit). Verify after any deploy:
+
+```bash
+BASE=https://blinkut-flash-sale.karandadureone.workers.dev
+curl -fsS $BASE/healthz && echo
+curl -fsS $BASE/readyz && echo
+curl -fsS $BASE/metrics | head
+```
+
+### Grafana Cloud telemetry, dashboard & alerts
+
+The Durable Object pushes telemetry every 60 seconds (`GRAFANA_TELEMETRY_INTERVAL_SECONDS = "60"` in
+`workers/wrangler.toml`) and on demand with `POST /internal/telemetry/flush` (`X-Internal-Token`):
+
+- **OTLP metrics** → `https://otlp-gateway-prod-ap-south-1.grafana.net/otlp/v1/metrics` (basic auth user `1980581`,
+  token `GRAFANA_INGEST_TOKEN`): cumulative counters/histograms from SQLite (`metric_totals`,
+  `request_latency_totals`) plus outbox gauges. Series land in Prometheus datasource `grafanacloud-prom`.
+- **Loki logs** → `https://logs-prod-028.grafana.net/loki/api/v1/push` (user `1938354`, same token): structured JSON
+  logs labelled `{job="blinkut-worker",env="production",service,level}` and incrementally pushed using a stored cursor.
+- **Dashboard:** `deploy/observability/grafana/dashboards/blinkut-cloud.json` imported as UID `blinkut-overview`
+  (folder `Blinkut`, 31 panels: RED, checkout errors p95, saga transitions, webhooks, outbox lag/backlog, DLQ,
+  cache, rate limit, waiting room, circuit breakers, logs).
+- **Alert rules:** 12 rules in `deploy/observability/grafana/cloud-alert-rules.json` in folder `Blinkut` group
+  `blinkut-worker` (`BlinkutCheckoutErrorRateHigh`, `BlinkutCheckout5xx`, `BlinkutInventory5xx`,
+  `BlinkutWebhookInvalidSignature`, `BlinkutWebhookDependencyErrors`, `BlinkutPspWebhookRetries`,
+  `BlinkutRateLimitShedding`, `BlinkutReserveP95High`, `BlinkutOutboxBacklog`, `BlinkutOutboxLag`,
+  `BlinkutDlqGrowth`, `BlinkutTelemetryMissing`).
+- **Notification policy / contact point:** default receiver `blinkut-email` (UID `eg8kan4ablr7ke`, email →
+  `karandaduretwo@gmail.com`), `group_wait 10s`, `group_interval 1m`, `repeat_interval 4h`.
+- **Alert verification:** a temporary `BlinkutAlertingTest` rule fired at 18:50:10Z, routed to `blinkut-email`, and
+  the `[FIRING:1] BlinkutAlertingTest Blinkut (critical)` email arrived in `karandaduretwo@gmail.com`
+  ([`evidence/grafana-alerting-test.txt`](evidence/grafana-alerting-test.txt)); the test rule was then deleted.
+- **Plan:** Cloud Free ("Always Free ... No credit card required"). The 14-day unlimited trial ends 10 Jan 2027; no
+  payment method was added, and the stack then continues on Cloud Free caps with 14-day retention
+  ([`evidence/grafana-cloud-free-plan.txt`](evidence/grafana-cloud-free-plan.txt)).
+
+Useful API checks (token from Grafana Cloud → Administration → Service accounts):
+
+```bash
+TOK=$(cat /tmp/opencode/grafana-api-token.txt)     # never commit tokens
+BASE=https://calmcrab1962.grafana.net
+curl -sS -H "Authorization: Bearer $TOK" "$BASE/api/dashboards/uid/blinkut-overview" | jq '.dashboard.title'
+curl -sS -H "Authorization: Bearer $TOK" "$BASE/api/ruler/grafana/api/v1/rules" | jq '.Blinkut["blinkut-worker"] | length'
+curl -sS -H "Authorization: Bearer $TOK" "$BASE/api/alertmanager/grafana/api/v2/alerts" | jq '[.[] | .labels.alertname]'
+```
+
+### Verify the live Worker
+
+```bash
+export PUBLIC_BASE_URL=https://blinkut-flash-sale.karandadureone.workers.dev
+export OPS_MCP_URL=$PUBLIC_BASE_URL MOCK_PSP_URL=$PUBLIC_BASE_URL
+pnpm smoke              # contract smoke
+pnpm e2e                # 76-check suite
+pnpm burst -- --users 100 --stock 10
+pnpm verify:oversell -- --all
+pnpm worker:replay      # outbox export → reset → apply → byte-identical snapshot
+pnpm worker:dlq         # poison → DLQ → 422; valid replay; idempotent re-replay
+pnpm worker:mcp         # invalid-signature burst → MCP diagnose_checkout_spike + companion tools
+```
+
+Latest public evidence is in [`docs/evidence/worker-*.txt`](evidence/) and summarized in
+[`load-test-results.md`](load-test-results.md).
+
+### Free-tier limits (reset daily, no card)
+
+- Worker: 100,000 requests/day, 10 ms CPU/request, 128 MB memory, 50 subrequests/request.
+- SQLite Durable Object: 100,000 requests/day, 13,000 GB-s/day, 5 GB storage.
+- The Worker schedules alarms only for pending deadlines and telemetry every 60s; integration/verification suites
+  consume a few thousand requests, so normal operation stays far below the daily caps. Limits reset daily rather
+  than pausing the service.
+
+---
+
+## Reference deployment: Docker Compose on a VM
+
+The tested **local/reference** deployment is Docker Compose on a single always-on Linux VM, with Caddy terminating
+HTTPS on 80/443. Everything runs with `restart: unless-stopped` and is managed by a systemd unit so it comes back
+after reboot. This path is not the public host (Oracle Cloud rejected the available card and paid hosts were ruled
+out); it remains documented for local reproduction, portability evidence and a possible later fallback.
+Helm/Kubernetes is **not** included/unverified.
+
+### Cost options through 31 Jan 2027
 
 The stack is one Compose project; from 27 Dec 2026 to 31 Jan 2027 is 36 days. Idle footprint measured locally with
 `docker stats`: ~1.4–1.7 GB RAM total across 15 containers (plus the host), low CPU when idle. Recommended VM:
@@ -15,16 +149,14 @@ The stack is one Compose project; from 27 Dec 2026 to 31 Jan 2027 is 36 days. Id
 
 | Option | Cost through 31 Jan 2027 | Notes |
 |---|---|---|
-| **Oracle Cloud Always Free** (recommended for $0) | **$0** | Always Free Ampere A1 (ARM, up to 4 OCPU/24 GB) or AMD micro; 200 GB block storage; no time limit. Credit card needed for identity verification (no charge). ARM capacity can be unavailable in some regions/home regions; pick an available region or fallback. Verify current Always Free terms at signup. |
-| Google Cloud free e2-micro | $0 within free tier | Region-limited, 1 GB RAM (tight), 30 GB standard disk; fine for a small trial, may need swap. |
-| AWS / Azure free tiers | $0 only during 12-month trial, then billed | micro instances ~1 GB RAM; watch disk/egress and expiry. |
-| Low-cost paid VPS (Hetzner CX22/CPX11, DigitalOcean, Vultr, Linode, Contabo, etc.) | ≈ **$4–8 prorated** for 36 days (≈$3.50–$6/mo; 2 monthly cycles ≈ $8–12) | Simple, predictable, usually 2 GB RAM at the low end; choose 4 GB (~$7–12/mo → ~$9–15 for the window) if possible. |
+| **Oracle Cloud Always Free** | **$0** | Credit card needed for identity verification; **not usable** (Oracle rejected the user's debit card). |
+| Google Cloud free e2-micro | $0 within free tier | Billing card required; region-limited, 1 GB RAM (tight), 30 GB disk. |
+| AWS / Azure free tiers | $0 only during 12-month trial, then billed | Card required; micro instances ~1 GB RAM; watch disk/egress and expiry. |
+| Low-cost paid VPS (Hetzner CX22/CPX11, DigitalOcean, Vultr, Linode, Contabo, etc.) | ≈ **$4–8 prorated** for 36 days (≈$3.50–$6/mo; 2 monthly cycles ≈ $8–12) | Card/PayPal required; ruled out. |
 | Domain | **$0** with `sslip.io` (`<ip-with-dashes>.sslip.io`) | Real domain optional (~$1–12/yr). Caddy gets Let's Encrypt certs for either. |
-| Tunnel (Cloudflare/ngrok free) | $0 | **Not used for production** per requirements; only acceptable for temporary local demos, not a stable URL. |
-| Local PC | electricity only | Not an always-on public URL unless you have a static IP + port forwarding + machine stays on; not recommended for the evaluation window. |
-
-**Recommendation:** Oracle Cloud Always Free ARM VM (or a ~$4–6/month VPS) + `sslip.io` hostname + Caddy HTTPS = **$0
-to ~$6 total** through 31 Jan 2027. Use a static public IP so the hostname does not change.
+| **Cloudflare Workers Free + Grafana Cloud Free** (chosen) | **$0** | No credit card; free `*.workers.dev` HTTPS URL; daily limits reset. See the live deployment section above. |
+| Tunnel (Cloudflare/ngrok free) | $0 | Not a stable production host; the Worker itself is the deployed service. |
+| Local PC | electricity only | Not an always-on public URL unless you have a static IP + port forwarding + machine stays on. |
 
 ## 1. Provision the VM
 

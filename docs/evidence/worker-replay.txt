@@ -1,0 +1,19 @@
+
+> blinkut-flash-sale@1.0.0 worker:replay /home/karan/Accio-Project
+> pnpm --filter @blinkut/tools worker:replay
+
+
+> @blinkut/tools@1.0.0 worker:replay /home/karan/Accio-Project/tools
+> tsx src/worker-replay.ts
+
+Target: https://blinkut-flash-sale.karandadureone.workers.dev
+Catalog before replay: products=20 stores=20 processed_events=78 sales={"count":13,"qty":13}
+  PASS  exported inventory.events from the Durable Object outbox — events=78
+  PASS  POST /internal/replay/reset clears the catalog projection — HTTP 200
+  PASS  catalog projection is empty after reset — products=0 processed_events=0
+Replayed 78 event(s): applied=78 skipped_stale_or_duplicate=0 rejected_invalid=0 errors=0
+Catalog after replay:  products=20 stores=20 processed_events=78 sales={"count":13,"qty":13}
+  PASS  replay completed without transport/5xx errors
+  PASS  projection is byte-identical to the pre-replay snapshot
+
+Blinkut Worker catalog replay: 5 passed, 0 failed

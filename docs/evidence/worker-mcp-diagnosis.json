@@ -1,0 +1,235 @@
+{
+  "question": "why did checkout errors spike at 2026-12-27T19:02:06.987Z?",
+  "window": {
+    "at": "2026-12-27T19:02:06.987Z",
+    "at_local": "2026-12-28 00:32:06 Asia/Kolkata",
+    "timezone": "Asia/Kolkata",
+    "start": "2026-12-27T19:01:06.987Z",
+    "end": "2026-12-27T19:02:24.957Z",
+    "start_local": "2026-12-28 00:31:06 Asia/Kolkata",
+    "end_local": "2026-12-28 00:32:24 Asia/Kolkata",
+    "window_seconds": 120,
+    "baseline": {
+      "start": "2026-12-27T18:59:06.000Z",
+      "end": "2026-12-27T19:01:06.000Z"
+    },
+    "step_seconds": 15
+  },
+  "summary": "Checkout errors spiked around 2026-12-28 00:32:06 Asia/Kolkata: top cause \"Payment webhooks rejected: invalid signature/timestamp\" (webhook_invalid_signature) — during avg 0.1533, peak 0.6667 vs before avg 0. Checkout error rate 0.00% → 36.66% (peak 97.56%), p95 0.000s → 0.000s.",
+  "verdict": {
+    "root_cause": "webhook_invalid_signature",
+    "label": "Payment webhooks rejected: invalid signature/timestamp",
+    "confidence": "high",
+    "explanation": "Checkout is rejecting PSP webhooks during signature verification (0.153/s on average, peak 0.667/s, vs 0.000/s before). Rejected callbacks never settle orders, so payments stay PAYMENT_PENDING until the timeout sweeper cancels them and releases stock (or refunds late captures). The most likely cause is a PAYMENT_WEBHOOK_SECRET mismatch between checkout and the PSP/webhook sender, or clock skew beyond the 300s timestamp tolerance.",
+    "suggested_actions": [
+      "Compare PAYMENT_WEBHOOK_SECRET on checkout and mock-psp (or the external PSP); rotate/align them and redeploy.",
+      "Check host clock sync (timedatectl) — signatures older/newer than 300s are rejected.",
+      "After the secret is fixed, replay undelivered PSP webhooks (mock-psp retries automatically) and inspect affected orders with get_order_trace."
+    ],
+    "supporting_log_messages": [
+      "[checkout] payment webhook rejected: invalid signature (x40)"
+    ]
+  },
+  "impact": {
+    "checkout_rps_before": 0,
+    "checkout_rps_during": 0.16,
+    "checkout_error_rate_before": 0,
+    "checkout_error_rate_during": 0.3666,
+    "checkout_error_rate_peak": 0.9756,
+    "checkout_5xx_rps_during": 0,
+    "checkout_p95_ms_before": 0,
+    "checkout_p95_ms_during": 0,
+    "checkout_p95_ms_peak": 0,
+    "checkout_4xx_5xx_breakdown": [
+      {
+        "route": "/api/payments/webhook",
+        "status": "401",
+        "rate": 0.678
+      }
+    ]
+  },
+  "causes_ranked": [
+    {
+      "key": "webhook_invalid_signature",
+      "label": "Payment webhooks rejected: invalid signature/timestamp",
+      "unit": "reqps",
+      "during_avg": 0.1533,
+      "during_max": 0.6667,
+      "before_avg": 0,
+      "before_max": 0,
+      "delta": 0.1533,
+      "elevated": true,
+      "score": 2.76
+    },
+    {
+      "key": "webhook_dependency_errors",
+      "label": "Checkout webhook settlement dependency failures (inventory / PSP)",
+      "unit": "reqps",
+      "during_avg": 0,
+      "during_max": 0,
+      "before_avg": 0,
+      "before_max": 0,
+      "delta": 0,
+      "elevated": false,
+      "score": 0
+    },
+    {
+      "key": "checkout_5xx",
+      "label": "Checkout HTTP 5xx responses",
+      "unit": "reqps",
+      "during_avg": 0,
+      "during_max": 0,
+      "before_avg": 0,
+      "before_max": 0,
+      "delta": 0,
+      "elevated": false,
+      "score": 0
+    },
+    {
+      "key": "checkout_429",
+      "label": "Checkout rate limiting / load shedding (429)",
+      "unit": "reqps",
+      "during_avg": 0,
+      "during_max": 0,
+      "before_avg": 0,
+      "before_max": 0,
+      "delta": 0,
+      "elevated": false,
+      "score": 0
+    },
+    {
+      "key": "checkout_psp_errors",
+      "label": "PSP webhook delivery retries/errors",
+      "unit": "reqps",
+      "during_avg": 0,
+      "during_max": 0,
+      "before_avg": 0,
+      "before_max": 0,
+      "delta": 0,
+      "elevated": false,
+      "score": 0
+    },
+    {
+      "key": "inventory_5xx",
+      "label": "Inventory HTTP 5xx",
+      "unit": "reqps",
+      "during_avg": 0,
+      "during_max": 0,
+      "before_avg": 0,
+      "before_max": 0,
+      "delta": 0,
+      "elevated": false,
+      "score": 0
+    },
+    {
+      "key": "inventory_429",
+      "label": "Inventory 429: rate limited / waiting room / bulkhead shed",
+      "unit": "reqps",
+      "during_avg": 0,
+      "during_max": 0,
+      "before_avg": 0,
+      "before_max": 0,
+      "delta": 0,
+      "elevated": false,
+      "score": 0
+    },
+    {
+      "key": "checkout_db_waiting",
+      "label": "Checkout DB pool waiters (peak)",
+      "unit": "short",
+      "during_avg": 0,
+      "during_max": 0,
+      "before_avg": 0,
+      "before_max": 0,
+      "delta": 0,
+      "elevated": false,
+      "score": 0
+    },
+    {
+      "key": "outbox_lag",
+      "label": "Unpublished outbox rows (max)",
+      "unit": "short",
+      "during_avg": 0,
+      "during_max": 0,
+      "before_avg": 0,
+      "before_max": 0,
+      "delta": 0,
+      "elevated": false,
+      "score": 0
+    },
+    {
+      "key": "dlq",
+      "label": "Dead-letter events (5m increase)",
+      "unit": "short",
+      "during_avg": 0,
+      "during_max": 0,
+      "before_avg": 1.375,
+      "before_max": 2,
+      "delta": -1.375,
+      "elevated": false,
+      "score": 0
+    },
+    {
+      "key": "checkout_p95_latency",
+      "label": "Checkout p95 latency (seconds)",
+      "unit": "s",
+      "during_avg": 0,
+      "during_max": 0,
+      "before_avg": 0,
+      "before_max": 0,
+      "delta": 0,
+      "elevated": false,
+      "score": 0
+    }
+  ],
+  "logs": {
+    "total_matched": 40,
+    "by_service": [
+      {
+        "service": "checkout",
+        "count": 40
+      }
+    ],
+    "top_messages": [
+      {
+        "service": "checkout",
+        "level": "warn",
+        "msg": "payment webhook rejected: invalid signature",
+        "count": 40,
+        "first_seen": "2026-12-27T19:02:07.281Z",
+        "last_seen": "2026-12-27T19:02:23.437Z",
+        "sample_correlation_ids": [
+          "corr_f0130aa2-f64d-4d9d-a971-a13da7322376",
+          "corr_225f2f0f-367d-4a21-818a-1f5849c63212",
+          "corr_1e5a476a-578c-4329-9427-80d5953e524a",
+          "corr_d72876ca-957d-4bae-b27b-c3b62e2a2809",
+          "corr_9de42063-11ed-48fa-a2e0-2804fe57e1e0"
+        ],
+        "sample_order_ids": []
+      }
+    ],
+    "sample_correlation_ids": [
+      "corr_f0130aa2-f64d-4d9d-a971-a13da7322376",
+      "corr_225f2f0f-367d-4a21-818a-1f5849c63212",
+      "corr_1e5a476a-578c-4329-9427-80d5953e524a",
+      "corr_d72876ca-957d-4bae-b27b-c3b62e2a2809",
+      "corr_9de42063-11ed-48fa-a2e0-2804fe57e1e0"
+    ]
+  },
+  "timeline": [
+    {
+      "time": "2026-12-27T19:02:21.000Z",
+      "checkout_rps": 0.567,
+      "checkout_error_rps": 0.55,
+      "checkout_error_rate": 0.97,
+      "webhook_invalid_signature": 0.55
+    },
+    {
+      "time": "2026-12-27T19:02:24.000Z",
+      "checkout_rps": 0.683,
+      "checkout_error_rps": 0.667,
+      "checkout_error_rate": 0.9766,
+      "webhook_invalid_signature": 0.667
+    }
+  ]
+}

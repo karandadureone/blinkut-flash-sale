@@ -1,0 +1,92 @@
+{
+  "started_at": "2026-12-27T18:27:48.252Z",
+  "finished_at": "2026-12-27T18:28:01.254Z",
+  "base_url": "https://blinkut-flash-sale.karandadureone.workers.dev",
+  "scenario": {
+    "store_id": "burst-my66l38c",
+    "product_id": "flash-my66l38c",
+    "users": 100,
+    "stock": 10,
+    "checkout": true,
+    "allow_nearest_store": false
+  },
+  "browse": {
+    "statuses": {
+      "200:HIT": 99,
+      "200:MISS": 1
+    },
+    "latency": {
+      "count": 100,
+      "avg_ms": 1030.2,
+      "p50_ms": 914.2,
+      "p95_ms": 1721,
+      "p99_ms": 2008.2,
+      "max_ms": 2992.2
+    }
+  },
+  "reserve": {
+    "duration_seconds": 2.252,
+    "rps": 44.4,
+    "statuses": {
+      "201": 10,
+      "409:SOLD_OUT": 90
+    },
+    "latency": {
+      "count": 100,
+      "avg_ms": 630,
+      "p50_ms": 549.5,
+      "p95_ms": 1007.5,
+      "p99_ms": 1485.4,
+      "max_ms": 2237.8
+    },
+    "errors_sample": [],
+    "accepted": 10
+  },
+  "checkout": {
+    "attempted": 10,
+    "statuses": {
+      "201": 10
+    },
+    "latency": {
+      "count": 10,
+      "avg_ms": 417.3,
+      "p50_ms": 391.2,
+      "p95_ms": 563.4,
+      "p99_ms": 563.4,
+      "max_ms": 563.4
+    },
+    "orders_created": 10
+  },
+  "settlement": {
+    "order_statuses": {
+      "CONFIRMED": 9,
+      "PAYMENT_FAILED": 1
+    },
+    "unsettled_count": 0,
+    "confirmed_with_exactly_one_notification": 9
+  },
+  "inventory": {
+    "after_reserve": {
+      "on_hand": 10,
+      "reserved": 10,
+      "sold": 0,
+      "available": 0
+    },
+    "final": {
+      "on_hand": 10,
+      "reserved": 0,
+      "sold": 9,
+      "available": 1,
+      "stock_version": 21
+    },
+    "oversell_after_reserve": 0,
+    "oversell_final": 0
+  },
+  "checks": {
+    "zero_oversell": true,
+    "accepted_equals_stock": true,
+    "zero_5xx_reserve": true,
+    "no_unsettled_orders": true,
+    "notifications_complete": true
+  }
+}

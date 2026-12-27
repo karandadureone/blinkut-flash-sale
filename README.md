@@ -1,21 +1,49 @@
 # Blinkut Flash Sale
 
 A flash-sale backend that never oversells: atomic inventory reservations, an idempotent checkout saga with a
-payment simulator (`mock-psp`), an event-driven catalog read model with versioned Redis caching, notifications,
+payment simulator (`mock-psp`), an event-driven catalog read model with versioned caching, notifications,
 full observability, and an AI ops MCP server that answers questions like *"why did checkout errors spike at 20:03?"*.
 
-- **Stack:** TypeScript (Node 22, Fastify, Zod), PostgreSQL 16 (one database per service), Redis 7, Redpanda
-  (Kafka API), Prometheus, Alertmanager, Loki, Promtail, Grafana, Caddy, Docker Compose.
-- **Services:** `catalog`, `inventory`, `checkout`, `notification`, `mock-psp`, `ops-mcp` (plus `tools` CLIs).
+**Live deployment:** **https://blinkut-flash-sale.karandadureone.workers.dev** — a Cloudflare Worker (Free plan,
+no credit card) backed by a SQLite Durable Object, with the same HTTP/event/webhook contract as the reference stack.
+Telemetry is pushed to Grafana Cloud for the RED/saga dashboard and email alerts; the MCP endpoint is live at
+`/mcp`.
+
+- **Production (live):** TypeScript Cloudflare Worker + one SQLite-backed Durable Object (`workers/`), embedded
+  mock PSP and MCP, Durable Object alarms for reservation expiry, payment timeouts, outbox/PSP delivery and telemetry;
+  Grafana Cloud (OTLP metrics + Loki logs, 12 alert rules, email contact point).
+- **Reference stack (local, verified):** TypeScript (Node 22, Fastify, Zod), PostgreSQL 16 (one database per service),
+  Redis 7, Redpanda (Kafka API), Prometheus, Alertmanager, Loki, Promtail, Grafana, Caddy, Docker Compose.
+- **Services:** `catalog`, `inventory`, `checkout`, `notification`, `mock-psp`, `ops-mcp` (plus `tools` CLIs); in the
+  Worker these are modules inside the Durable Object with the same API contract.
 - **Contracts:** [`contracts/openapi.yaml`](contracts/openapi.yaml), [`contracts/events/`](contracts/events),
   [`docs/events.md`](docs/events.md).
 
-> **Deployment status:** the full stack is built, tested and evidenced locally. Public hosting is pending a VM /
-> credentials (see [`docs/deploy.md`](docs/deploy.md) and *Status* below).
+> **Deployment status:** LIVE at **https://blinkut-flash-sale.karandadureone.workers.dev** since 27 Dec 2026 on
+> Cloudflare Workers Free (limits reset daily, no credit card) and Grafana Cloud Free (email alerts verified to
+> `karandaduretwo@gmail.com`; no card added). Stable HTTPS URL through 31 Jan 2027. See
+> [`docs/deploy.md`](docs/deploy.md), *Live deployment* below, and *Status* at the end.
 
 ---
 
 ## Architecture
+
+The diagram below is the **reference Docker Compose implementation** (used locally and to verify PostgreSQL/Redis/Kafka
+semantics). The **live Cloudflare Worker** keeps the same public/internal API, event envelope, webhook signature
+contract, saga state machine and observability — but collapses the services into one Worker module set over a single
+SQLite Durable Object:
+
+```mermaid
+flowchart LR
+    Client[Client] -->|HTTPS| Worker[Cloudflare Worker<br/>router + auth + correlation IDs]
+    Worker -->|single-writer RPC| DO[(BlinkutStore<br/>SQLite Durable Object)]
+    DO -->|inventory / orders / notifications / psp<br/>outbox / dlq / cache / rate limits / breakers| SQL[(SQLite tables)]
+    DO -->|alarm: expiry, timeout,<br/>webhook delivery, outbox, telemetry| DO
+    DO -->|OTLP metrics + Loki JSON logs<br/>every 60s| GC[Grafana Cloud<br/>Prometheus + Loki + alerts]
+    GC -->|email alert| Mail[karandaduretwo@gmail.com]
+    Worker -.->|POST /mcp| MCP[embedded AI ops MCP<br/>diagnose / logs / metrics / trace / health]
+    DO -.->|mock PSP signed webhook<br/>internal fetch| Worker
+```
 
 ```mermaid
 flowchart LR
@@ -96,13 +124,16 @@ apps/
   notification/   order.events consumer → in-app notifications
   mock-psp/       payment intent simulator with signed webhook delivery, retries, cancel/refund, test hooks
   ops-mcp/        MCP server (stdio + Streamable HTTP) and `ops:diagnose` CLI
+workers/          LIVE Cloudflare Worker implementation: router, Durable Object engine, catalog/inventory/
+                  checkout/notification/psp, outbox/DLQ, MCP ops, Grafana Cloud OTLP+Loki telemetry, wrangler.toml
 packages/shared/  http, auth, webhook signatures, event envelope, kafka consumer wrapper, outbox relay,
                   redis limiter, bulkhead, circuit breaker, metrics, logging, db migrations
 tools/src/        smoke, e2e, burst, verify-oversell, dlq, dlq-demo, replay-catalog, chaos, incident-demo,
-                  restock, nearest-store, seed-demo, init-topics
+                  restock, nearest-store, seed-demo, init-topics, worker-replay, worker-dlq, worker-mcp-incident
 contracts/        OpenAPI 3.1 spec + JSON Schemas for every event, DLQ record and the payment webhook
 deploy/           Dockerfile, docker-compose.yml (+ prod override), Caddy, Postgres init, observability configs,
-                  Grafana dashboard, systemd unit, backup/restore scripts, production env example
+                  Grafana dashboard, Grafana Cloud dashboard + alert-rules JSON, systemd unit, backup/restore
+                  scripts, production env example
 loadtest/         k6 scripts (flash-sale, catalog-read, smoke) and results
 docs/             architecture, events, ai-ops, runbook, deploy, load-test-results, evidence/
 tests/            unit tests (vitest)
@@ -110,7 +141,51 @@ tests/            unit tests (vitest)
 
 ---
 
-## Quickstart (local, Docker Compose)
+## Live deployment (Cloudflare Workers Free)
+
+| Endpoint | URL |
+|---|---|
+| Public API | **https://blinkut-flash-sale.karandadureone.workers.dev** (`/healthz`, `/readyz`, `/api/*`, `/metrics`) |
+| MCP (Streamable HTTP) | **https://blinkut-flash-sale.karandadureone.workers.dev/mcp** |
+| Grafana Cloud dashboard | **https://calmcrab1962.grafana.net/d/blinkut-overview** |
+| Internal API | same origin `/internal/*` with `X-Internal-Token` (not routed by any proxy filter) |
+
+- `workers/src/index.ts` is the Worker entry; every request is dispatched to one SQLite-backed Durable Object
+  (`BlinkutStore`, binding `STORE`) that owns inventory/orders/notifications/payments, idempotency, catalog cache,
+  rate limits, circuit breakers, logs, metrics, outbox, DLQ and the embedded mock PSP. Outbox projections and PSP
+  webhook deliveries run inline/through the outbox; Durable Object alarms wake for reservation expiry, payment
+  timeout, webhook retries, outbox work and the 60-second telemetry push.
+- **Deploy** (Wrangler requires Node >= 22.19; tested with Node 23.11.0):
+  ```bash
+  cd workers
+  npx wrangler deploy
+  npx wrangler secret put GRAFANA_INGEST_TOKEN   # Grafana Cloud OTLP/Loki token; stored as a Worker secret
+  ```
+  Vars (eval mode, webhook secret, limits, Grafana endpoints, 60s telemetry interval) live in
+  [`workers/wrangler.toml`](workers/wrangler.toml).
+- **Verify the public deployment:**
+  ```bash
+  export PUBLIC_BASE_URL=https://blinkut-flash-sale.karandadureone.workers.dev
+  export OPS_MCP_URL=$PUBLIC_BASE_URL MOCK_PSP_URL=$PUBLIC_BASE_URL
+  pnpm smoke && pnpm e2e
+  pnpm worker:replay && pnpm worker:dlq && pnpm worker:mcp
+  ```
+- **Telemetry & alerting:** the Durable Object pushes cumulative OTLP metrics + Loki JSON logs to Grafana Cloud every
+  60s (and on demand via `POST /internal/telemetry/flush` with `X-Internal-Token`). The Grafana Cloud stack
+  `https://calmcrab1962.grafana.net` (org `calmcrab1962`, Prometheus `grafanacloud-prom`, Loki `grafanacloud-logs`)
+  hosts dashboard `blinkut-overview` (31 panels), 12 alert rules
+  ([`deploy/observability/grafana/cloud-alert-rules.json`](deploy/observability/grafana/cloud-alert-rules.json)) and
+  the `blinkut-email` contact point → `karandaduretwo@gmail.com`. Alert evaluation + email delivery was verified
+  end-to-end: [`docs/evidence/grafana-alerting-test.txt`](docs/evidence/grafana-alerting-test.txt).
+- **Plan / limits through 31 Jan 2027:** Cloudflare Workers Free + SQLite Durable Objects Free (100k Worker
+  requests/day, 10ms CPU/request, 128MB; DO 100k requests/day, 13,000 GB-s/day, 5GB storage; limits reset daily; no
+  card). Grafana Cloud Free has no card; the 14-day unlimited trial ends 10 Jan 2027 and falls back to Cloud Free caps
+  with 14-day retention ([`docs/evidence/grafana-cloud-free-plan.txt`](docs/evidence/grafana-cloud-free-plan.txt)).
+  Full details: [`docs/deploy.md`](docs/deploy.md).
+
+---
+
+## Quickstart (local, Docker Compose reference)
 
 **Prerequisites:** Docker Engine + Compose v2.24+ (for `!override`; tested on v5.8.1), Node.js 22, pnpm 9.15.1
 (`corepack enable && corepack prepare pnpm@9.15.1 --activate`). Everything else runs in containers.
@@ -149,6 +224,9 @@ Stop the stack with `pnpm compose:down` (add `-v` to also delete volumes).
 | `pnpm chaos` | Stops catalog/notification/checkout mid-flow, restarts them, verifies convergence and no duplicates |
 | `pnpm dlq:demo` / `pnpm dlq` / `pnpm dlq -- --replay <index\|all>` | DLQ demo, list, and replay |
 | `pnpm replay:catalog` | Rebuilds the catalog projection from `inventory.events` and verifies it matches |
+| `pnpm worker:replay` | Public Worker equivalent: exports DO outbox, resets + replays the catalog projection, verifies byte-identical snapshot |
+| `pnpm worker:dlq` | Public Worker DLQ + replay demo: poison event → DLQ → 422, valid DLQ record replayed, idempotent re-replay |
+| `pnpm worker:mcp` | Public Worker MCP incident demo: invalid-signature burst → `diagnose_checkout_spike` + companion tools |
 | `pnpm incident:demo` | Induces a real PSP↔checkout secret mismatch, asks the MCP server why checkout errors spiked, remediates |
 | `pnpm verify:alerts` | End-to-end Alertmanager → email verification against a local mock SMTP server (no real mail sent; needs host port 9093 free) |
 | `pnpm ops:diagnose -- --at "20:03"` | CLI version of the AI ops diagnosis (IST by default, override `DISPLAY_TIMEZONE`) |
@@ -160,6 +238,8 @@ Stop the stack with `pnpm compose:down` (add `-v` to also delete volumes).
 ## API walkthrough (curl)
 
 All client endpoints need `Authorization: Bearer <JWT>`. In eval mode, `POST /api/eval/setup` mints user tokens.
+Set `BASE=https://blinkut-flash-sale.karandadureone.workers.dev` for the live deployment, or `http://localhost:8080`
+for the local reference stack (the contract is identical).
 
 ```bash
 BASE=http://localhost:8080
@@ -254,8 +334,13 @@ reason                 = stockout_risk_before_lead_time | below_target_level | s
 
 ## Configuration
 
-All services run from one shared image (`deploy/Dockerfile`) and are configured through environment variables
-(see `deploy/docker-compose.yml`). The most important ones:
+**Cloudflare Worker:** vars live in [`workers/wrangler.toml`](workers/wrangler.toml) (`EVAL_MODE`, `JWT_SECRET`,
+`ADMISSION_SECRET`, `INTERNAL_TOKEN`, `PAYMENT_WEBHOOK_SECRET`, `MOCK_PSP_WEBHOOK_SECRET`, limits, PSP simulation,
+`GRAFANA_TELEMETRY_*`, `GRAFANA_TELEMETRY_INTERVAL_SECONDS=60`); secrets (`GRAFANA_INGEST_TOKEN`) are set with
+`wrangler secret put` and never committed.
+
+**Reference Compose stack:** all services run from one shared image (`deploy/Dockerfile`) and are configured through
+environment variables (see `deploy/docker-compose.yml`). The most important ones:
 
 | Variable | Default (local) | Notes |
 |---|---|---|
@@ -282,6 +367,31 @@ See [`docs/runbook.md`](docs/runbook.md) for reset/replay/rollback procedures.
 ---
 
 ## Observability & AI ops
+
+### Live Cloudflare Worker + Grafana Cloud
+
+- **Logs:** the Durable Object logs structured JSON (`timestamp`, `service`, `level`, `msg`, `correlation_id`,
+  route/order/event fields) into SQLite and pushes them incrementally to Grafana Cloud Loki
+  (`{job="blinkut-worker"}`) every 60s; the alarm-driven push was verified with a probe correlation ID.
+- **Metrics:** `GET /metrics` on the public Worker exposes Prometheus text (RED metrics from the persistent latency
+  histogram + domain counters/gauges: reservations, transitions, webhook results, outbox backlog/lag, DLQ, cache hits,
+  waiting room, rate limits, circuit breakers). The same series are pushed via OTLP to Grafana Cloud Prometheus.
+- **Dashboard:** Grafana Cloud `blinkut-overview` (“Blinkut Flash Sale — Cloud Worker RED, Saga & Ops”, 31 panels),
+  [`deploy/observability/grafana/dashboards/blinkut-cloud.json`](deploy/observability/grafana/dashboards/blinkut-cloud.json),
+  URL `https://calmcrab1962.grafana.net/d/blinkut-overview`.
+- **Alerts:** 12 Grafana Cloud alert rules (`BlinkutCheckoutErrorRateHigh`, `BlinkutCheckout5xx`,
+  `BlinkutInventory5xx`, `BlinkutWebhookInvalidSignature`, `BlinkutWebhookDependencyErrors`,
+  `BlinkutPspWebhookRetries`, `BlinkutRateLimitShedding`, `BlinkutReserveP95High`, `BlinkutOutboxBacklog`,
+  `BlinkutOutboxLag`, `BlinkutDlqGrowth`, `BlinkutTelemetryMissing`) in
+  [`deploy/observability/grafana/cloud-alert-rules.json`](deploy/observability/grafana/cloud-alert-rules.json), routed
+  through notification policy → `blinkut-email` → `karandaduretwo@gmail.com`. Email delivery was verified with a real
+  firing test rule ([`docs/evidence/grafana-alerting-test.txt`](docs/evidence/grafana-alerting-test.txt)).
+- **AI ops MCP:** live at `POST https://blinkut-flash-sale.karandadureone.workers.dev/mcp` (same five tools:
+  `diagnose_checkout_spike`, `search_logs`, `query_metrics`, `get_order_trace`, `service_health`), backed by the
+  Durable Object's own logs/metrics/order data. See [`docs/ai-ops.md`](docs/ai-ops.md) and the public induced-incident
+  evidence [`docs/evidence/worker-mcp-diagnosis.txt`](docs/evidence/worker-mcp-diagnosis.txt).
+
+### Local reference stack (Compose)
 
 - **Logs:** every service logs JSON (pino) with `service`, `level`, `time`, `correlation_id`; `X-Correlation-Id` is
   honoured at the edge, forwarded to downstream HTTP calls, and stored as the Kafka event `correlation_id` so it is
@@ -316,8 +426,26 @@ ROOT CAUSE: Payment webhooks rejected: invalid signature/timestamp [webhook_inva
 
 ## Evidence summary
 
-Everything is reproducible locally; raw outputs are in [`docs/evidence/`](docs/evidence) and summarized in
+Everything is reproducible; raw outputs are in [`docs/evidence/`](docs/evidence) and summarized in
 [`docs/load-test-results.md`](docs/load-test-results.md).
+
+### Live Cloudflare Worker + Grafana Cloud (public URL)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Worker smoke | PASS — order CONFIRMED, catalog synced, notification delivered once | [`docs/evidence/worker-smoke.txt`](docs/evidence/worker-smoke.txt) |
+| Worker E2E (same 76-check suite) | 76 passed, 0 failed | [`docs/evidence/worker-e2e.txt`](docs/evidence/worker-e2e.txt) |
+| Worker concurrent burst (100 users / 10 stock) | 10 accepted + 90 `409 SOLD_OUT`, 10/10 checkout `201`, 9 CONFIRMED / 1 PAYMENT_FAILED, 0 unsettled, 9 notifications, oversell 0 | [`docs/evidence/worker-burst.txt`](docs/evidence/worker-burst.txt), [`docs/evidence/worker-burst.json`](docs/evidence/worker-burst.json) |
+| Worker zero-oversell verification | 18 products checked, 0 failed, oversell 0 | [`docs/evidence/worker-oversell-verify.txt`](docs/evidence/worker-oversell-verify.txt) |
+| Worker nearest-store fulfilment | 5/5 PASS | [`docs/evidence/worker-nearest-store.txt`](docs/evidence/worker-nearest-store.txt) |
+| Worker catalog replay | 78 events replayed after reset, snapshot byte-identical | [`docs/evidence/worker-replay.txt`](docs/evidence/worker-replay.txt) |
+| Worker DLQ + replay | 11/11 PASS — poison → DLQ, 422 on poison replay, valid record replayed, idempotent re-replay, records retained | [`docs/evidence/worker-dlq.txt`](docs/evidence/worker-dlq.txt) |
+| Worker public MCP incident diagnosis | `webhook_invalid_signature` root cause (high confidence) + all 5 tools | [`docs/evidence/worker-mcp-diagnosis.txt`](docs/evidence/worker-mcp-diagnosis.txt), [`docs/evidence/worker-mcp-diagnosis.json`](docs/evidence/worker-mcp-diagnosis.json) |
+| Grafana Cloud telemetry | dashboard `blinkut-overview` (31 panels), 12 alert rules, 40 `http_requests_total` series in Prometheus, logs in Loki, alarm-driven auto-push verified by correlation ID | [`docs/evidence/worker-grafana-telemetry.txt`](docs/evidence/worker-grafana-telemetry.txt) |
+| Grafana Cloud alerting | 12 rules provisioned; test rule fired and email delivered to `karandaduretwo@gmail.com` | [`docs/evidence/grafana-alerting-test.txt`](docs/evidence/grafana-alerting-test.txt) |
+| Grafana Cloud plan | Cloud Free, no card; trial ends 10 Jan 2027 → Free tier | [`docs/evidence/grafana-cloud-free-plan.txt`](docs/evidence/grafana-cloud-free-plan.txt) |
+
+### Local reference stack (Docker Compose)
 
 | Check | Result | Evidence |
 |---|---|---|
@@ -342,8 +470,9 @@ Everything is reproducible locally; raw outputs are in [`docs/evidence/`](docs/e
 
 | Bonus | Status | Where |
 |---|---|---|
-| Chaos recovery | Implemented + verified | `pnpm chaos`, [`docs/evidence/chaos.txt`](docs/evidence/chaos.txt) |
-| DLQ + replay tool | Implemented + verified | `pnpm dlq` / `pnpm dlq:demo`, [`docs/events.md`](docs/events.md) |
+| Live Cloudflare Workers + Grafana Cloud deployment ($0, no card, stable HTTPS) | Implemented + verified public | [`docs/deploy.md`](docs/deploy.md), evidence above |
+| Chaos recovery | Implemented + verified (Compose reference) | `pnpm chaos`, [`docs/evidence/chaos.txt`](docs/evidence/chaos.txt) |
+| DLQ + replay tool | Implemented + verified (Compose + public Worker) | `pnpm dlq` / `pnpm dlq:demo` / `pnpm worker:dlq`, [`docs/events.md`](docs/events.md) |
 | Waiting room for flash products | Implemented + verified | `POST /api/waiting-room/enter`, e2e scenario G |
 | Opt-in nearest-store fulfilment | Implemented + verified | `allow_nearest_store: true`, `pnpm nearest`, e2e scenario F |
 | Restock suggestions | Implemented + verified | `GET /api/stores/:id/restock-suggestions`, `pnpm restock` |
@@ -353,18 +482,31 @@ Everything is reproducible locally; raw outputs are in [`docs/evidence/`](docs/e
 
 ## Known limitations
 
-- Single-node Compose deployment: PostgreSQL, Redpanda, Redis and Prometheus are single instances (no HA/replication).
-  At 10x load the first bottlenecks are the single Postgres write primary (inventory row contention per hot product),
+- **Live Worker topology:** one Worker + one SQLite-backed Durable Object is a single-writer design in one Cloudflare
+  location. That gives strong serializable ordering (and zero oversell) but caps throughput to one DO; at 10x load the
+  scaling path is sharding inventory/orders by store/product across multiple Durable Objects and using Cloudflare Queues
+  for projections. The Cloudflare Workers Free plan also has daily request/CPU/DO limits (100k Worker requests/day,
+  10ms CPU/request, 128MB; DO 100k requests/day, 13,000 GB-s/day, 5GB storage) that reset daily; batched telemetry
+  pushes stay well within them. See [`docs/architecture.md`](docs/architecture.md) ADR-5.
+- **Reference Compose stack (local):** single-node PostgreSQL, Redpanda, Redis and Prometheus (no HA/replication). At
+  10x load the first bottlenecks are the single Postgres write primary (inventory row contention per hot product),
   then the single outbox relay per service, then the single VM. Scaling path: partition hot stock rows by store,
   shard relays, add read replicas for catalog, raise Kafka partitions/replication. See
   [`docs/architecture.md`](docs/architecture.md#adrs).
-- Catalog projection is eventually consistent (normally < 1s; bounded by consumer health). The catalog API is the
-  read model; reservations always validate against inventory synchronously.
-- Token-bucket limits and waiting-room queues are stored in a single Redis instance (not replicated across regions).
+- Catalog projection is eventually consistent (normally < 1s; bounded by consumer health/outbox draining). The catalog
+  API is the read model; reservations always validate against inventory synchronously.
+- Token-bucket limits and waiting-room queues are single-instance state (Redis in Compose; Durable Object in the
+  Worker), not replicated across regions.
 - `mock-psp` is a deterministic simulator, not a real PSP integration; `EVAL_MODE=true` exposes eval hooks and is
   intended to stay enabled during the evaluation window.
+- Email alerts from the live deployment are delivered by Grafana Cloud's native email contact point (verified); the
+  Worker itself does not speak SMTP. Compose uses Alertmanager/Gmail SMTP. Grafana Cloud's unlimited trial ends
+  10 Jan 2027 and automatically continues on Cloud Free (capped usage, 14-day retention, no card).
+- k6 load tests were executed against the local Compose reference stack, not the public Worker; the public Worker was
+  exercised with the Node burst, full 76-check E2E, oversell verifier, replay, DLQ and MCP suites (see evidence).
 - Helm/K8s manifests are not shipped (see above).
-- The Grafana dashboard and code use local dev credentials by default; production secrets are set in `deploy/.env`.
+- The Compose Grafana dashboard and code use local dev credentials by default; production secrets are set in
+  `deploy/.env`. The Worker stores its Grafana token as a Wrangler secret (`GRAFANA_INGEST_TOKEN`).
 
 ---
 
@@ -375,20 +517,30 @@ Everything is reproducible locally; raw outputs are in [`docs/evidence/`](docs/e
 - [`docs/events.md`](docs/events.md) — envelope, topics, schemas, projections, retries/DLQ/replay, webhook.
 - [`contracts/openapi.yaml`](contracts/openapi.yaml) — OpenAPI 3.1 for all public and internal endpoints.
 - [`docs/ai-ops.md`](docs/ai-ops.md) — MCP server tools, transports, client setup, CLI, diagnosis logic.
-- [`docs/runbook.md`](docs/runbook.md) — operations: health checks, DLQ/replay, catalog rebuild, chaos, incident
-  runbook, reset eval state, rollback, backup/restore.
-- [`docs/deploy.md`](docs/deploy.md) — production deployment on a VM (Compose + Caddy HTTPS, systemd, backups,
-  hardening, cost options through 31 Jan 2027).
-- [`docs/load-test-results.md`](docs/load-test-results.md) — environment, commands, results, oversell verification.
+- [`docs/runbook.md`](docs/runbook.md) — operations for the live Worker and reference stack: health checks,
+  DLQ/replay, catalog rebuild, chaos, incident runbook, alerts, reset eval state, rollback, backup/restore.
+- [`docs/deploy.md`](docs/deploy.md) — live Cloudflare Workers + Grafana Cloud deployment (primary), plus the
+  Docker Compose VM reference procedure (Caddy HTTPS, systemd, backups, hardening, cost options through 31 Jan 2027).
+- [`docs/load-test-results.md`](docs/load-test-results.md) — environment, commands, local k6 results, public Worker
+  burst/verification results, oversell verification.
 - [`loadtest/README.md`](loadtest/README.md) — how to run the k6 scripts.
 
 ## Status & blockers
 
-- **Local build:** complete and green (see evidence table); all changes committed locally on `main`.
+- **Live deployment:** **https://blinkut-flash-sale.karandadureone.workers.dev** — healthy (`/healthz`, `/readyz`,
+  `/metrics`, `/mcp`), deployed on Cloudflare Workers Free (no credit card, stable HTTPS through 31 Jan 2027 and
+  beyond while the account stays active; daily limits reset rather than pausing the project).
+- **Cloudflare account:** `karandadureone@gmail.com`, workers.dev subdomain `karandadureone`. Secrets:
+  `GRAFANA_INGEST_TOKEN` stored via Wrangler.
+- **Grafana Cloud:** `https://calmcrab1962.grafana.net` — dashboard `blinkut-overview`, 12 alert rules, contact point
+  `blinkut-email` → `karandaduretwo@gmail.com`; end-to-end firing + email verified
+  ([`docs/evidence/grafana-alerting-test.txt`](docs/evidence/grafana-alerting-test.txt)). Cloud Free, no card; trial
+  ends 10 Jan 2027 and falls back to Free tier limits automatically.
+- **Verification:** public Worker smoke PASS, E2E 76/76, burst 100 users/10 stock PASS, oversell 0, nearest-store
+  5/5, replay 5/5, DLQ 11/11, MCP diagnosis 12/12 (see evidence table). Large local k6 numbers remain the Compose
+  reference evidence.
 - **GitHub:** public repository **https://github.com/karandadureone/blinkut-flash-sale** (owner `karandadureone`,
-  `main` branch pushed).
-- **Hosting:** not started — needs a VM the user authorises (preferably Oracle Cloud Always Free; see
-  [`docs/deploy.md`](docs/deploy.md)).
-- **Email alerts:** wired to `karandaduretwo@gmail.com` and transport-verified locally (`pnpm verify:alerts`);
-  real delivery requires a Gmail App Password in `ALERT_SMTP_PASSWORD` (never commit it; see
-  [`docs/deploy.md`](docs/deploy.md#alerts)).
+  `main` branch).
+- **Email alerts:** live via Grafana Cloud native email contact point to `karandaduretwo@gmail.com` (verified); the
+  local Compose reference uses Alertmanager + Gmail SMTP (`pnpm verify:alerts`).
+- **Blockers:** none for the evaluation window.

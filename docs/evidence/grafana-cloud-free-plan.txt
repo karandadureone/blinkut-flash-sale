@@ -1,0 +1,6 @@
+Grafana Cloud plan verification — 2026-12-28 (UTC 2026-12-27T18:52Z)
+Portal: https://grafana.com/orgs/calmcrab1962/subscription (logged in as karandadureone, org calmcrab1962)
+Current plan: Cloud Free — "Always Free ... No credit card required"
+Trial status: 14 days remaining; "Your trial will end on Jan 10, 2027. You won't be charged until the end of the trial period." (no payment method added; Add Card prompt shown, not used)
+After trial: Cloud Free tier with capped usage limits and 14-day retention; no credit card required.
+Stack remains at https://calmcrab1962.grafana.net (Cloud stack 1980581, Prometheus instance 3885373, Loki instance 1938354).

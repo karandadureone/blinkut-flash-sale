@@ -1,12 +1,70 @@
 # Runbook
 
-Commands assume the repository root (`/opt/blinkut` in production, the checkout directory locally) and the Compose
-file `deploy/docker-compose.yml` (add `-f deploy/docker-compose.prod.yml` on the server). Host tools read these env
-defaults: `PUBLIC_BASE_URL=http://localhost:8080`, `KAFKA_BROKERS=localhost:59092`,
-`INTERNAL_TOKEN=dev-internal-token-change-me`, `PROMETHEUS_URL=http://localhost:59090`,
-`LOKI_URL=http://localhost:53100`.
+**Live production:** Cloudflare Worker at **https://blinkut-flash-sale.karandadureone.workers.dev** (Free plan, no
+card) with telemetry/alerting on Grafana Cloud `https://calmcrab1962.grafana.net`. Workers-side procedures are in the
+first section below. The rest of the file describes the Docker Compose **reference** stack; commands there assume the
+repository root (`/opt/blinkut` on a VM, the checkout directory locally) and `deploy/docker-compose.yml` (add
+`-f deploy/docker-compose.prod.yml` on a server), with defaults `PUBLIC_BASE_URL=http://localhost:8080`,
+`KAFKA_BROKERS=localhost:59092`, `INTERNAL_TOKEN=dev-internal-token-change-me`,
+`PROMETHEUS_URL=http://localhost:59090`, `LOKI_URL=http://localhost:53100`.
 
-## Health checks
+## Live Worker: health, logs, alerts & operations
+
+```bash
+BASE=https://blinkut-flash-sale.karandadureone.workers.dev
+TOK=dev-internal-token-change-me
+curl -fsS $BASE/healthz && echo                       # {"status":"ok","service":"edge"}
+curl -fsS $BASE/readyz && echo                        # {"status":"ready","service":"edge"}
+curl -fsS $BASE/metrics | head                        # Prometheus text (RED + domain)
+curl -fsS -X POST $BASE/internal/telemetry/flush -H "x-internal-token: $TOK"   # push metrics/logs now
+```
+
+- **Workers-side logs & metrics in Grafana Cloud:** Prometheus datasource `grafanacloud-prom`, Loki
+  `grafanacloud-logs`, dashboard `https://calmcrab1962.grafana.net/d/blinkut-overview` (UID `blinkut-overview`).
+  Logs carry `{job="blinkut-worker",service,level}` and `correlation_id`. Telemetry auto-pushes every 60s via DO
+  alarm; the token is the Wrangler secret `GRAFANA_INGEST_TOKEN`.
+- **AI ops MCP (public):** `POST $BASE/mcp` — same five tools (`diagnose_checkout_spike`, `search_logs`,
+  `query_metrics`, `get_order_trace`, `service_health`). Example:
+  ```bash
+  curl -sS -X POST $BASE/mcp -H 'content-type: application/json' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"diagnose_checkout_spike","arguments":{"window_seconds":120}}}'
+  ```
+  It diagnoses from the Durable Object's own logs/metrics/order tables (no external Prometheus/Loki needed).
+- **Alerts & email:** 12 Grafana Cloud alert rules in folder `Blinkut` / group `blinkut-worker`
+  (`deploy/observability/grafana/cloud-alert-rules.json`) evaluate Prometheus data and route through notification
+  policy `blinkut-email` (UID `eg8kan4ablr7ke`, default receiver, `group_wait 10s`, `group_interval 1m`,
+  `repeat_interval 4h`) → `karandaduretwo@gmail.com`. Check active alerts/rules with a Grafana Cloud service-account
+  token (stored outside git):
+  ```bash
+  GT=$(cat /tmp/opencode/grafana-api-token.txt); GB=https://calmcrab1962.grafana.net
+  curl -sS -H "Authorization: Bearer $GT" "$GB/api/alertmanager/grafana/api/v2/alerts" | jq .
+  curl -sS -H "Authorization: Bearer $GT" "$GB/api/prometheus/grafana/api/v1/rules?type=alert" \
+    | jq '.data.groups[] | select(.name=="blinkut-worker") | .rules[] | {name,state,lastEvaluation}'
+  ```
+  Alert delivery was verified end-to-end (real firing test rule → email received,
+  `docs/evidence/grafana-alerting-test.txt`). Grafana Cloud is Cloud Free (no card); the trial ends 10 Jan 2027 and
+  falls back to Free caps with 14-day retention (`docs/evidence/grafana-cloud-free-plan.txt`).
+- **Deploy / rollback:** `cd workers && npx wrangler deploy` (Node >= 22.19; tested 23.11.0). Rollback with
+  `npx wrangler deployments list` + `npx wrangler rollback <id>`, then re-run `pnpm smoke`. Rotate
+  `GRAFANA_INGEST_TOKEN` with `npx wrangler secret put GRAFANA_INGEST_TOKEN` if ever leaked.
+- **Worker DLQ / replay:**
+  ```bash
+  curl -sS -H "x-internal-token: $TOK" "$BASE/internal/dlq?limit=100" | jq .
+  curl -sS -X POST -H "x-internal-token: $TOK" "$BASE/internal/dlq/<id>/replay"
+  curl -sS -H "x-internal-token: $TOK" "$BASE/internal/outbox?topic=inventory.events&limit=2000" | jq .
+  pnpm worker:replay     # reset + replay outbox, assert byte-identical snapshot
+  pnpm worker:dlq        # poison → DLQ → 422; valid seed → replay → idempotent re-replay
+  ```
+  DLQ records are retained for audit; poison records fail replay with `422 DLQ_REPLAY_FAILED`. Eval-only seed hooks:
+  `POST /internal/eval/outbox` and `POST /internal/eval/dlq` (gated by `EVAL_MODE=true`).
+- **Worker data:** state lives in the `BlinkutStore` Durable Object SQLite storage (5 GB Free). Reset one product with
+  `POST /api/eval/setup`; there is no full-wipe endpoint (redeploying with a new class migration or `wrangler`
+  storage tooling would be required — not needed for normal operations).
+- **Worker incident demo:** `pnpm worker:mcp` creates a real order, sends a 40-request invalid-signature webhook burst,
+  asks `diagnose_checkout_spike` (expects `webhook_invalid_signature`, high confidence), and exercises all five MCP
+  tools. No secret swap is needed since the bad signatures are sent externally.
+
+## Compose reference: health checks
 
 ```bash
 curl -fsS http://localhost:8080/healthz                                   # edge: ok

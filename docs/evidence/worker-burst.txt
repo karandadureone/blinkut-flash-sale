@@ -1,0 +1,11 @@
+Burst: users=100 stock=10 checkout=true against https://blinkut-flash-sale.karandadureone.workers.dev
+burst failed: TypeError: fetch failed
+    at node:internal/deps/undici/undici:13510:13
+    at processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at runNextTicks (node:internal/process/task_queues:69:3)
+    at process.processImmediate (node:internal/timers:473:9)
+    at async request (/home/karan/Accio-Project/tools/src/lib.ts:62:15)
+    at async timed (/home/karan/Accio-Project/tools/src/burst.ts:38:17)
+    at async <anonymous> (/home/karan/Accio-Project/tools/src/burst.ts:63:29)
+    at async Promise.all (index 52)
+    at async main (/home/karan/Accio-Project/tools/src/burst.ts:61:3)

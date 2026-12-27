@@ -1,0 +1,12 @@
+Grafana Cloud alerting end-to-end test — 2026-12-28 (UTC 2026-12-27T18:50Z)
+Stack: https://calmcrab1962.grafana.net (Cloud org calmcrab1962, stack 1980581)
+Contact point: blinkut-email (uid eg8kan4ablr7ke, type email -> karandaduretwo@gmail.com)
+Notification policy: default receiver=blinkut-email (API-provisioned)
+Temporary rule: BlinkutAlertingTest (uid blinkut-alerting-test, expr vector(1), threshold > 0)
+Evaluation: state=firing health=ok lastEvaluation=2026-12-27T18:50:10Z
+Alertmanager active alert: alertname=BlinkutAlertingTest severity=critical receivers=[{"name":"blinkut-email"}]
+Gmail (karandaduretwo@gmail.com, mail/u/1) inbox subject received at 12:20 AM IST:
+  [FIRING:1] BlinkutAlertingTest Blinkut (critical)
+  Blinkut › BlinkutAlertingTest. **Firing** Value: A=1, B=1, C=1.
+  Labels: alertname = BlinkutAlertingTest, grafana_folder = Blinkut
+Result: PASS — Cloudflare Worker telemetry -> Grafana Cloud evaluation -> Alertmanager notification policy -> email delivery to karandaduretwo@gmail.com verified.
